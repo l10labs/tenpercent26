@@ -1,3 +1,9 @@
+use bevy::prelude::*;
+use tenpercent26::TenpercentPlugin;
+
 fn main() {
-    println!("Hello, world!");
+    App::new()
+        .add_plugins(MinimalPlugins)
+        .add_plugins(TenpercentPlugin)
+        .run();
 }
