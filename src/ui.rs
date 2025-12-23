@@ -45,14 +45,13 @@ struct GameOverScreen;
 struct GameOverText;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup_ui)
+    app.add_systems(Startup, (setup_ui, show_start_screen).chain())
         .add_systems(Update, update_player_chips_display)
         .add_systems(Update, update_timer_display)
         .add_systems(Update, update_round_display)
         .add_systems(Update, update_square_displays)
         .add_systems(Update, handle_keyboard_input)
         .add_systems(Update, handle_start_button)
-        .add_systems(OnEnter(GamePhase::WaitingToStart), show_start_screen)
         .add_systems(OnExit(GamePhase::WaitingToStart), hide_start_screen)
         .add_systems(OnEnter(GamePhase::GameOver), show_game_over_screen)
         .add_systems(OnExit(GamePhase::GameOver), hide_game_over_screen);

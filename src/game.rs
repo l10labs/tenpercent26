@@ -106,14 +106,13 @@ fn start_results_display(mut timer: ResMut<PhaseTimer>, config: Res<GameConfig>)
 }
 
 fn handle_results_end(
-    timer: Res<PhaseTimer>,
+    mut timer: ResMut<PhaseTimer>,
     mut next_state: ResMut<NextState<GamePhase>>,
     mut current_round: ResMut<CurrentRound>,
     config: Res<GameConfig>,
     time: Res<Time>,
-    mut phase_timer: ResMut<PhaseTimer>,
 ) {
-    phase_timer.0.tick(time.delta());
+    timer.0.tick(time.delta());
     
     if timer.0.just_finished() {
         current_round.0 += 1;
