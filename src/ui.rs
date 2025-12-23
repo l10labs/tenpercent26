@@ -44,13 +44,13 @@ struct GameOverScreen;
 #[derive(Component)]
 struct GridContainer;
 
-/// Timer for fixed-rate square size updates (10 times per second)
+/// Timer for fixed-rate square size updates (4 times per second)
 #[derive(Resource)]
 struct SquareSizeUpdateTimer(Timer);
 
 impl Default for SquareSizeUpdateTimer {
     fn default() -> Self {
-        Self(Timer::from_seconds(0.1, TimerMode::Repeating))
+        Self(Timer::from_seconds(0.25, TimerMode::Repeating))
     }
 }
 
@@ -403,9 +403,15 @@ fn show_game_over_screen(
 
                     // Profit/loss result
                     let (result_text, result_color) = if final_chips > 1000 {
-                        (format!("+{} profit", final_chips - 1000), Color::srgb(0.3, 0.8, 0.3))
+                        (
+                            format!("+{} profit", final_chips - 1000),
+                            Color::srgb(0.3, 0.8, 0.3),
+                        )
                     } else if final_chips < 1000 {
-                        (format!("-{} loss", 1000 - final_chips), Color::srgb(0.8, 0.3, 0.3))
+                        (
+                            format!("-{} loss", 1000 - final_chips),
+                            Color::srgb(0.8, 0.3, 0.3),
+                        )
                     } else {
                         ("Break even".to_string(), Color::srgb(0.6, 0.6, 0.6))
                     };
@@ -542,7 +548,7 @@ fn update_square_sizes(
         let chips = square_chips[square_node.0 as usize] as f32;
         let proportion = chips / total_chips as f32;
         let size = base_size + (proportion * max_bonus * 2.0);
-        
+
         node.width = Val::Px(size);
         node.height = Val::Px(size);
     }
@@ -553,7 +559,10 @@ fn update_square_displays(
     human: Query<(&ChipStack, &CurrentSquare), With<IsHuman>>,
     mut totals: Query<(&SquareTotalText, &mut Text), Without<SquarePercentText>>,
     mut percents: Query<(&SquarePercentText, &mut Text), Without<SquareTotalText>>,
-    mut markers: Query<(&PlayerMarker, &mut BackgroundColor, &mut BorderColor), (Without<SquareTotalText>, Without<SquarePercentText>)>,
+    mut markers: Query<
+        (&PlayerMarker, &mut BackgroundColor, &mut BorderColor),
+        (Without<SquareTotalText>, Without<SquarePercentText>),
+    >,
 ) {
     let (human_chips, human_square) = match human.single() {
         Ok(h) => h,
