@@ -14,9 +14,9 @@ pub struct GameConfig {
 impl Default for GameConfig {
     fn default() -> Self {
         Self {
-            round_duration_secs: 6.0,
-            movement_duration_secs: 5.0,
-            num_rounds: 12,
+            round_duration_secs: 3.0,
+            movement_duration_secs: 2.0,
+            num_rounds: 4,
             starting_chips: 1000,
             num_bots: 31,
             loss_percentage: 0.10,
