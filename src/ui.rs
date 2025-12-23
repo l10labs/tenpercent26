@@ -44,8 +44,19 @@ struct GameOverScreen;
 #[derive(Component)]
 struct GridContainer;
 
+/// Timer for fixed-rate square size updates (10 times per second)
+#[derive(Resource)]
+struct SquareSizeUpdateTimer(Timer);
+
+impl Default for SquareSizeUpdateTimer {
+    fn default() -> Self {
+        Self(Timer::from_seconds(0.1, TimerMode::Repeating))
+    }
+}
+
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, (setup_ui, show_start_screen).chain())
+    app.init_resource::<SquareSizeUpdateTimer>()
+        .add_systems(Startup, (setup_ui, show_start_screen).chain())
         .add_systems(Update, update_player_chips_display)
         .add_systems(Update, update_timer_display)
         .add_systems(Update, update_round_display)
@@ -502,7 +513,15 @@ fn update_square_sizes(
     squares: Query<(&Square, &TotalChips)>,
     mut square_nodes: Query<(&SquareNode, &mut Node)>,
     players: Query<&ChipStack, With<Player>>,
+    mut timer: ResMut<SquareSizeUpdateTimer>,
+    time: Res<Time>,
 ) {
+    // Only update 10 times per second
+    timer.0.tick(time.delta());
+    if !timer.0.just_finished() {
+        return;
+    }
+
     // Calculate total chips in game
     let total_chips: u32 = players.iter().map(|c| c.0).sum();
     if total_chips == 0 {
