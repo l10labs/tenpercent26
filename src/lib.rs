@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 mod bot;
+pub mod config;
 mod game;
 pub mod player;
 mod square;

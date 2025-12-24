@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::config;
 use crate::game::{GameConfig, GamePhase, RoundEndedMessage};
 use crate::player::{ChipStack, CurrentSquare, IsBot, IsHuman, Player, PlayerBundle};
 
@@ -26,26 +27,20 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, calculate_round_results);
 }
 
-fn setup_squares(mut commands: Commands) {
-    for i in 0..4 {
+fn setup_squares(mut commands: Commands, config: Res<GameConfig>) {
+    for i in 0..config.num_squares {
         commands.spawn((Square(i), TotalChips(0)));
     }
 }
 
 fn spawn_players(mut commands: Commands, config: Res<GameConfig>) {
     // Spawn human player in square 0 (starts with entry_cost chips per game)
-    commands.spawn((
-        PlayerBundle::new(config.entry_cost, 0),
-        IsHuman,
-    ));
+    commands.spawn((PlayerBundle::new(config.entry_cost, 0), IsHuman));
 
     // Spawn bots distributed across squares (each bot also has entry_cost chips)
     for i in 0..config.num_bots {
-        let square = (i % 4) as u8;
-        commands.spawn((
-            PlayerBundle::new(config.entry_cost, square),
-            IsBot,
-        ));
+        let square = (i as u8) % config.num_squares;
+        commands.spawn((PlayerBundle::new(config.entry_cost, square), IsBot));
     }
 }
 
@@ -75,7 +70,7 @@ fn calculate_round_results(
 ) {
     for _ in messages.read() {
         // First, calculate totals for each square
-        let mut square_totals = [0u32; 4];
+        let mut square_totals = vec![0u32; config::NUM_SQUARES as usize];
         for (chips, current_square) in players.iter() {
             square_totals[current_square.0 as usize] += chips.0;
         }
@@ -110,13 +105,15 @@ fn calculate_round_results(
         let mut idx = 0;
         for (mut chips, current_square) in players.iter_mut() {
             if current_square.0 as usize == losing_square {
-                // Lose 10%
+                // Lose configured percentage
                 let loss = (chips.0 as f32 * config.loss_percentage) as u32;
                 chips.0 = chips.0.saturating_sub(loss);
             } else if total_in_winning_squares > 0 {
                 // Gain proportional share
                 let original_chips = player_data[idx].0;
-                let share = (total_lost as f64 * original_chips as f64 / total_in_winning_squares as f64) as u32;
+                let share =
+                    (total_lost as f64 * original_chips as f64 / total_in_winning_squares as f64)
+                        as u32;
                 chips.0 += share;
             }
             idx += 1;

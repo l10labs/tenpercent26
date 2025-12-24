@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use crate::config;
 use crate::game::{
     CollectWinningsMessage, CurrentRound, GameConfig, GamePhase, PhaseTimer, PlayerWallet,
     StartGameMessage,
@@ -80,13 +81,16 @@ struct EntryCostText;
 // Resources
 // =============================================================================
 
-/// Timer for fixed-rate square size updates (4 times per second)
+/// Timer for fixed-rate square size updates
 #[derive(Resource)]
 struct SquareSizeUpdateTimer(Timer);
 
 impl Default for SquareSizeUpdateTimer {
     fn default() -> Self {
-        Self(Timer::from_seconds(0.25, TimerMode::Repeating))
+        Self(Timer::from_seconds(
+            config::SQUARE_SIZE_UPDATE_INTERVAL,
+            TimerMode::Repeating,
+        ))
     }
 }
 
@@ -390,8 +394,8 @@ fn spawn_game_view(mut commands: Commands) {
             // Grid container
             parent
                 .spawn(Node {
-                    width: Val::Px(520.0),
-                    height: Val::Px(520.0),
+                    width: Val::Px(config::GRID_SIZE),
+                    height: Val::Px(config::GRID_SIZE),
                     flex_direction: FlexDirection::Column,
                     ..default()
                 })
@@ -458,12 +462,14 @@ fn spawn_square_cell(
 }
 
 fn spawn_square_ui(parent: &mut ChildSpawnerCommands, square_id: u8) {
+    // Initial size will be updated by update_square_sizes system
+    let initial_size = config::SQUARE_MIN_SIZE + config::SQUARE_SIZE_BONUS * 0.5;
     parent
         .spawn((
             SquareNode(square_id),
             Node {
-                width: Val::Px(200.0),
-                height: Val::Px(200.0),
+                width: Val::Px(initial_size),
+                height: Val::Px(initial_size),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
@@ -777,18 +783,15 @@ fn update_square_sizes(
         return;
     }
 
-    let mut square_chips = [0u32; 4];
+    let mut square_chips = vec![0u32; config::NUM_SQUARES as usize];
     for (square, total) in squares.iter() {
         square_chips[square.0 as usize] = total.0;
     }
 
-    let base_size = 120.0_f32;
-    let max_bonus = 100.0_f32;
-
     for (square_node, mut node) in square_nodes.iter_mut() {
         let chips = square_chips[square_node.0 as usize] as f32;
         let proportion = chips / total_chips as f32;
-        let size = base_size + (proportion * max_bonus * 2.0);
+        let size = config::SQUARE_MIN_SIZE + (proportion * config::SQUARE_SIZE_BONUS * 2.0);
 
         node.width = Val::Px(size);
         node.height = Val::Px(size);

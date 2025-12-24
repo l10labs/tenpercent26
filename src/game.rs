@@ -1,25 +1,27 @@
 use bevy::prelude::*;
 
-/// Game configuration constants
+use crate::config;
+
+/// Game configuration - runtime resource initialized from config constants
 #[derive(Resource)]
 pub struct GameConfig {
-    pub round_duration_secs: f32,
     pub movement_duration_secs: f32,
     pub num_rounds: u32,
     pub entry_cost: u32,
     pub num_bots: u32,
+    pub num_squares: u8,
     pub loss_percentage: f32,
 }
 
 impl Default for GameConfig {
     fn default() -> Self {
         Self {
-            round_duration_secs: 3.0,
-            movement_duration_secs: 2.0,
-            num_rounds: 4,
-            entry_cost: 1000,
-            num_bots: 31,
-            loss_percentage: 0.10,
+            movement_duration_secs: config::MOVEMENT_DURATION_SECS,
+            num_rounds: config::NUM_ROUNDS,
+            entry_cost: config::ENTRY_COST,
+            num_bots: config::NUM_BOTS,
+            num_squares: config::NUM_SQUARES,
+            loss_percentage: config::LOSS_PERCENTAGE,
         }
     }
 }
@@ -32,7 +34,9 @@ pub struct PlayerWallet {
 
 impl Default for PlayerWallet {
     fn default() -> Self {
-        Self { chips: 100_000 }
+        Self {
+            chips: config::INITIAL_WALLET_CHIPS,
+        }
     }
 }
 
@@ -51,7 +55,7 @@ pub enum GamePhase {
 #[derive(Resource)]
 pub struct PhaseTimer(pub Timer);
 
-/// Current round number (1-12)
+/// Current round number (1-based)
 #[derive(Resource)]
 pub struct CurrentRound(pub u32);
 
@@ -79,17 +83,29 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<GameConfig>()
         .init_resource::<CurrentRound>()
         .init_resource::<PlayerWallet>()
-        .insert_resource(PhaseTimer(Timer::from_seconds(5.0, TimerMode::Once)))
+        .insert_resource(PhaseTimer(Timer::from_seconds(
+            config::MOVEMENT_DURATION_SECS,
+            TimerMode::Once,
+        )))
         .init_state::<GamePhase>()
         .add_message::<RoundEndedMessage>()
         .add_message::<StartGameMessage>()
         .add_message::<CollectWinningsMessage>()
-        .add_systems(Update, tick_phase_timer.run_if(in_state(GamePhase::Movement)))
-        .add_systems(Update, handle_movement_end.run_if(in_state(GamePhase::Movement)))
+        .add_systems(
+            Update,
+            tick_phase_timer.run_if(in_state(GamePhase::Movement)),
+        )
+        .add_systems(
+            Update,
+            handle_movement_end.run_if(in_state(GamePhase::Movement)),
+        )
         .add_systems(OnEnter(GamePhase::Movement), start_movement_phase)
         .add_systems(OnEnter(GamePhase::Locked), process_round)
         .add_systems(OnEnter(GamePhase::Results), start_results_display)
-        .add_systems(Update, handle_results_end.run_if(in_state(GamePhase::Results)))
+        .add_systems(
+            Update,
+            handle_results_end.run_if(in_state(GamePhase::Results)),
+        )
         .add_systems(Update, handle_start_game)
         .add_systems(Update, handle_collect_winnings);
 }
@@ -102,10 +118,7 @@ fn tick_phase_timer(mut timer: ResMut<PhaseTimer>, time: Res<Time>) {
     timer.0.tick(time.delta());
 }
 
-fn handle_movement_end(
-    timer: Res<PhaseTimer>,
-    mut next_state: ResMut<NextState<GamePhase>>,
-) {
+fn handle_movement_end(timer: Res<PhaseTimer>, mut next_state: ResMut<NextState<GamePhase>>) {
     if timer.0.just_finished() {
         next_state.set(GamePhase::Locked);
     }
@@ -121,9 +134,8 @@ fn process_round(
     next_state.set(GamePhase::Results);
 }
 
-fn start_results_display(mut timer: ResMut<PhaseTimer>, config: Res<GameConfig>) {
-    let results_duration = config.round_duration_secs - config.movement_duration_secs;
-    timer.0 = Timer::from_seconds(results_duration, TimerMode::Once);
+fn start_results_display(mut timer: ResMut<PhaseTimer>) {
+    timer.0 = Timer::from_seconds(config::RESULTS_DURATION_SECS, TimerMode::Once);
 }
 
 fn handle_results_end(
@@ -134,10 +146,10 @@ fn handle_results_end(
     time: Res<Time>,
 ) {
     timer.0.tick(time.delta());
-    
+
     if timer.0.just_finished() {
         current_round.0 += 1;
-        
+
         if current_round.0 > config.num_rounds {
             next_state.set(GamePhase::GameOver);
         } else {
