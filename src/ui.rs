@@ -1300,9 +1300,12 @@ fn update_square_sizes(
     for (square_node, mut node) in square_nodes.iter_mut() {
         let chips = square_chips[square_node.0 as usize] as f32;
         let proportion = chips / total_chips as f32;
-        let min_height = config::SQUARE_MIN_SIZE + (proportion * config::SQUARE_SIZE_BONUS * 2.0);
-
-        node.min_height = Val::Px(min_height);
+        
+        // Use flex_grow to make squares with more chips larger
+        // Base of 0.5, plus up to 1.5 more based on proportion
+        // This gives a range of 0.5 to 2.0 flex_grow
+        let flex_grow = 0.5 + (proportion * 1.5);
+        node.flex_grow = flex_grow;
     }
 }
 
