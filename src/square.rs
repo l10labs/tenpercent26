@@ -33,17 +33,17 @@ fn setup_squares(mut commands: Commands) {
 }
 
 fn spawn_players(mut commands: Commands, config: Res<GameConfig>) {
-    // Spawn human player in square 0
+    // Spawn human player in square 0 (starts with entry_cost chips per game)
     commands.spawn((
-        PlayerBundle::new(config.starting_chips, 0),
+        PlayerBundle::new(config.entry_cost, 0),
         IsHuman,
     ));
 
-    // Spawn bots distributed across squares
+    // Spawn bots distributed across squares (each bot also has entry_cost chips)
     for i in 0..config.num_bots {
         let square = (i % 4) as u8;
         commands.spawn((
-            PlayerBundle::new(config.starting_chips, square),
+            PlayerBundle::new(config.entry_cost, square),
             IsBot,
         ));
     }

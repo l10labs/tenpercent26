@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 
-use crate::game::{CurrentRound, GameConfig, GamePhase, PhaseTimer, StartGameMessage};
+use crate::game::{
+    CollectWinningsMessage, CurrentRound, GameConfig, GamePhase, PhaseTimer, PlayerWallet,
+    StartGameMessage,
+};
 use crate::player::{ChipStack, CurrentSquare, IsHuman, Player};
 use crate::square::{Square, TotalChips};
 
@@ -66,6 +69,12 @@ struct FinalChipsText;
 
 #[derive(Component)]
 struct ResultText;
+
+#[derive(Component)]
+struct WalletText;
+
+#[derive(Component)]
+struct EntryCostText;
 
 // =============================================================================
 // Resources
@@ -186,7 +195,9 @@ fn capture_final_chips(
 // Title View
 // =============================================================================
 
-fn spawn_title_view(mut commands: Commands) {
+fn spawn_title_view(mut commands: Commands, wallet: Res<PlayerWallet>, config: Res<GameConfig>) {
+    let can_afford = wallet.chips >= config.entry_cost;
+
     commands
         .spawn((
             TitleView,
@@ -201,6 +212,23 @@ fn spawn_title_view(mut commands: Commands) {
             BackgroundColor(Color::BLACK),
         ))
         .with_children(|parent| {
+            // Wallet display at top
+            parent.spawn((
+                WalletText,
+                Text::new(format!("Wallet: {} chips", wallet.chips)),
+                TextFont {
+                    font_size: 24.0,
+                    ..default()
+                },
+                TextColor(Color::srgb(0.7, 0.7, 0.7)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(20.0),
+                    right: Val::Px(20.0),
+                    ..default()
+                },
+            ));
+
             // Title
             parent.spawn((
                 Text::new("TENPERCENT"),
@@ -224,7 +252,26 @@ fn spawn_title_view(mut commands: Commands) {
                 },
                 TextColor(Color::srgb(0.5, 0.5, 0.5)),
                 Node {
-                    margin: UiRect::bottom(Val::Px(60.0)),
+                    margin: UiRect::bottom(Val::Px(40.0)),
+                    ..default()
+                },
+            ));
+
+            // Entry cost
+            parent.spawn((
+                EntryCostText,
+                Text::new(format!("Entry: {} chips", config.entry_cost)),
+                TextFont {
+                    font_size: 20.0,
+                    ..default()
+                },
+                TextColor(if can_afford {
+                    Color::srgb(0.5, 0.5, 0.5)
+                } else {
+                    Color::srgb(0.8, 0.3, 0.3)
+                }),
+                Node {
+                    margin: UiRect::bottom(Val::Px(20.0)),
                     ..default()
                 },
             ));
@@ -239,17 +286,25 @@ fn spawn_title_view(mut commands: Commands) {
                         border: UiRect::all(Val::Px(2.0)),
                         ..default()
                     },
-                    BorderColor::all(Color::WHITE),
+                    BorderColor::all(if can_afford {
+                        Color::WHITE
+                    } else {
+                        Color::srgb(0.3, 0.3, 0.3)
+                    }),
                     BackgroundColor(Color::BLACK),
                 ))
                 .with_children(|btn| {
                     btn.spawn((
-                        Text::new("START"),
+                        Text::new(if can_afford { "START" } else { "INSUFFICIENT FUNDS" }),
                         TextFont {
                             font_size: 32.0,
                             ..default()
                         },
-                        TextColor(Color::WHITE),
+                        TextColor(if can_afford {
+                            Color::WHITE
+                        } else {
+                            Color::srgb(0.3, 0.3, 0.3)
+                        }),
                     ));
                 });
         });
@@ -476,13 +531,33 @@ fn spawn_square_ui(parent: &mut ChildSpawnerCommands, square_id: u8) {
 // Game Over View
 // =============================================================================
 
-fn spawn_game_over_view(mut commands: Commands, final_chips: Res<FinalChipCount>) {
+fn spawn_game_over_view(
+    mut commands: Commands,
+    final_chips: Res<FinalChipCount>,
+    wallet: Res<PlayerWallet>,
+    config: Res<GameConfig>,
+    mut collect_msg: MessageWriter<CollectWinningsMessage>,
+) {
     let chips = final_chips.0;
+    let entry_cost = config.entry_cost;
 
-    let (result_text, result_color) = if chips > 1000 {
-        (format!("+{} profit", chips - 1000), Color::srgb(0.3, 0.8, 0.3))
-    } else if chips < 1000 {
-        (format!("-{} loss", 1000 - chips), Color::srgb(0.8, 0.3, 0.3))
+    // Collect winnings - add final chips back to wallet
+    collect_msg.write(CollectWinningsMessage { final_chips: chips });
+
+    // Calculate new wallet balance (after winnings added)
+    let new_wallet = wallet.chips + chips;
+    let can_afford_next = new_wallet >= entry_cost;
+
+    let (result_text, result_color) = if chips > entry_cost {
+        (
+            format!("+{} profit", chips - entry_cost),
+            Color::srgb(0.3, 0.8, 0.3),
+        )
+    } else if chips < entry_cost {
+        (
+            format!("-{} loss", entry_cost - chips),
+            Color::srgb(0.8, 0.3, 0.3),
+        )
     } else {
         ("Break even".to_string(), Color::srgb(0.6, 0.6, 0.6))
     };
@@ -501,6 +576,23 @@ fn spawn_game_over_view(mut commands: Commands, final_chips: Res<FinalChipCount>
             BackgroundColor(Color::BLACK),
         ))
         .with_children(|parent| {
+            // Wallet display at top
+            parent.spawn((
+                WalletText,
+                Text::new(format!("Wallet: {} chips", new_wallet)),
+                TextFont {
+                    font_size: 24.0,
+                    ..default()
+                },
+                TextColor(Color::srgb(0.7, 0.7, 0.7)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(20.0),
+                    right: Val::Px(20.0),
+                    ..default()
+                },
+            ));
+
             // Game over title
             parent.spawn((
                 Text::new("GAME OVER"),
@@ -515,10 +607,10 @@ fn spawn_game_over_view(mut commands: Commands, final_chips: Res<FinalChipCount>
                 },
             ));
 
-            // Final chips
+            // Final chips from this game
             parent.spawn((
                 FinalChipsText,
-                Text::new(format!("Final Chips: {}", chips)),
+                Text::new(format!("Game Result: {} chips", chips)),
                 TextFont {
                     font_size: 32.0,
                     ..default()
@@ -540,7 +632,26 @@ fn spawn_game_over_view(mut commands: Commands, final_chips: Res<FinalChipCount>
                 },
                 TextColor(result_color),
                 Node {
-                    margin: UiRect::bottom(Val::Px(60.0)),
+                    margin: UiRect::bottom(Val::Px(40.0)),
+                    ..default()
+                },
+            ));
+
+            // Entry cost for next game
+            parent.spawn((
+                EntryCostText,
+                Text::new(format!("Next game: {} chips", entry_cost)),
+                TextFont {
+                    font_size: 20.0,
+                    ..default()
+                },
+                TextColor(if can_afford_next {
+                    Color::srgb(0.5, 0.5, 0.5)
+                } else {
+                    Color::srgb(0.8, 0.3, 0.3)
+                }),
+                Node {
+                    margin: UiRect::bottom(Val::Px(20.0)),
                     ..default()
                 },
             ));
@@ -555,17 +666,29 @@ fn spawn_game_over_view(mut commands: Commands, final_chips: Res<FinalChipCount>
                         border: UiRect::all(Val::Px(2.0)),
                         ..default()
                     },
-                    BorderColor::all(Color::WHITE),
+                    BorderColor::all(if can_afford_next {
+                        Color::WHITE
+                    } else {
+                        Color::srgb(0.3, 0.3, 0.3)
+                    }),
                     BackgroundColor(Color::BLACK),
                 ))
                 .with_children(|btn| {
                     btn.spawn((
-                        Text::new("PLAY AGAIN"),
+                        Text::new(if can_afford_next {
+                            "PLAY AGAIN"
+                        } else {
+                            "INSUFFICIENT FUNDS"
+                        }),
                         TextFont {
                             font_size: 32.0,
                             ..default()
                         },
-                        TextColor(Color::WHITE),
+                        TextColor(if can_afford_next {
+                            Color::WHITE
+                        } else {
+                            Color::srgb(0.3, 0.3, 0.3)
+                        }),
                     ));
                 });
         });
@@ -593,7 +716,7 @@ fn reset_player_chips_on_restart(
 ) {
     if round.0 == 1 {
         for mut chips in players.iter_mut() {
-            chips.0 = config.starting_chips;
+            chips.0 = config.entry_cost;
         }
     }
 }

@@ -6,7 +6,7 @@ pub struct GameConfig {
     pub round_duration_secs: f32,
     pub movement_duration_secs: f32,
     pub num_rounds: u32,
-    pub starting_chips: u32,
+    pub entry_cost: u32,
     pub num_bots: u32,
     pub loss_percentage: f32,
 }
@@ -17,10 +17,22 @@ impl Default for GameConfig {
             round_duration_secs: 3.0,
             movement_duration_secs: 2.0,
             num_rounds: 4,
-            starting_chips: 1000,
+            entry_cost: 1000,
             num_bots: 31,
             loss_percentage: 0.10,
         }
+    }
+}
+
+/// Player's persistent wallet - chips that persist between games
+#[derive(Resource)]
+pub struct PlayerWallet {
+    pub chips: u32,
+}
+
+impl Default for PlayerWallet {
+    fn default() -> Self {
+        Self { chips: 100_000 }
     }
 }
 
@@ -57,20 +69,29 @@ pub struct RoundEndedMessage;
 #[derive(Message)]
 pub struct StartGameMessage;
 
+/// Message fired when game ends and winnings should be collected
+#[derive(Message)]
+pub struct CollectWinningsMessage {
+    pub final_chips: u32,
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<GameConfig>()
         .init_resource::<CurrentRound>()
+        .init_resource::<PlayerWallet>()
         .insert_resource(PhaseTimer(Timer::from_seconds(5.0, TimerMode::Once)))
         .init_state::<GamePhase>()
         .add_message::<RoundEndedMessage>()
         .add_message::<StartGameMessage>()
+        .add_message::<CollectWinningsMessage>()
         .add_systems(Update, tick_phase_timer.run_if(in_state(GamePhase::Movement)))
         .add_systems(Update, handle_movement_end.run_if(in_state(GamePhase::Movement)))
         .add_systems(OnEnter(GamePhase::Movement), start_movement_phase)
         .add_systems(OnEnter(GamePhase::Locked), process_round)
         .add_systems(OnEnter(GamePhase::Results), start_results_display)
         .add_systems(Update, handle_results_end.run_if(in_state(GamePhase::Results)))
-        .add_systems(Update, handle_start_game);
+        .add_systems(Update, handle_start_game)
+        .add_systems(Update, handle_collect_winnings);
 }
 
 fn start_movement_phase(mut timer: ResMut<PhaseTimer>, config: Res<GameConfig>) {
@@ -129,9 +150,26 @@ fn handle_start_game(
     mut messages: MessageReader<StartGameMessage>,
     mut next_state: ResMut<NextState<GamePhase>>,
     mut current_round: ResMut<CurrentRound>,
+    mut wallet: ResMut<PlayerWallet>,
+    config: Res<GameConfig>,
 ) {
     for _ in messages.read() {
-        current_round.0 = 1;
-        next_state.set(GamePhase::Movement);
+        // Check if player can afford to play
+        if wallet.chips >= config.entry_cost {
+            // Deduct entry cost
+            wallet.chips -= config.entry_cost;
+            current_round.0 = 1;
+            next_state.set(GamePhase::Movement);
+        }
+    }
+}
+
+fn handle_collect_winnings(
+    mut messages: MessageReader<CollectWinningsMessage>,
+    mut wallet: ResMut<PlayerWallet>,
+) {
+    for msg in messages.read() {
+        // Add the final chips from the game back to wallet
+        wallet.chips += msg.final_chips;
     }
 }
