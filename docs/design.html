@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TenPercent - Brutalist Layout 3</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial Black', Helvetica, sans-serif;
+            background: #ff4400;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 650px;
+            width: 100%;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 20px;
+        }
+
+        .brand {
+            font-size: 64px;
+            font-weight: 900;
+            color: #000;
+            line-height: 0.85;
+            text-transform: uppercase;
+            letter-spacing: -3px;
+        }
+
+        .brand span {
+            display: block;
+            font-size: 24px;
+            letter-spacing: 8px;
+            color: #fff;
+        }
+
+        .chip-block {
+            background: #000;
+            padding: 20px 30px;
+            text-align: right;
+        }
+
+        .chip-label {
+            font-size: 10px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+        }
+
+        .chip-value {
+            font-size: 48px;
+            font-weight: 900;
+            color: #fff;
+            line-height: 1;
+        }
+
+        .info-strip {
+            display: flex;
+            background: #000;
+            margin-bottom: 4px;
+        }
+
+        .info-item {
+            flex: 1;
+            padding: 15px 20px;
+            border-right: 4px solid #ff4400;
+        }
+
+        .info-item:last-child {
+            border-right: none;
+        }
+
+        .info-label {
+            font-size: 10px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .info-value {
+            font-size: 28px;
+            font-weight: 900;
+            color: #fff;
+        }
+
+        .info-value.highlight {
+            color: #ff4400;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+            background: #000;
+            padding: 4px;
+        }
+
+        .square {
+            background: #fff;
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.15s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .square::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 8px;
+            background: #ddd;
+        }
+
+        .square:hover {
+            transform: scale(0.98);
+        }
+
+        .square.active {
+            background: #ffee00;
+        }
+
+        .square.active::before {
+            background: #000;
+        }
+
+        .square.losing {
+            background: #000;
+            color: #fff;
+        }
+
+        .square.losing::before {
+            background: #ff4400;
+        }
+
+        .square-id {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            font-size: 14px;
+            font-weight: 900;
+            color: #ccc;
+        }
+
+        .square.active .square-id {
+            color: #000;
+        }
+
+        .square.losing .square-id {
+            color: #ff4400;
+        }
+
+        .square-total {
+            font-size: 56px;
+            font-weight: 900;
+            display: block;
+            line-height: 1;
+            color: #000;
+        }
+
+        .square.losing .square-total {
+            color: #fff;
+        }
+
+        .square-percent {
+            font-size: 20px;
+            font-weight: 900;
+            color: #888;
+            display: block;
+            margin-top: 10px;
+        }
+
+        .square.active .square-percent {
+            color: #000;
+        }
+
+        .square.losing .square-percent {
+            color: #ff4400;
+        }
+
+        .action-bar {
+            display: flex;
+            margin-top: 4px;
+            gap: 4px;
+        }
+
+        .action-btn {
+            flex: 1;
+            background: #000;
+            color: #fff;
+            border: none;
+            padding: 20px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: all 0.1s;
+        }
+
+        .action-btn:hover {
+            background: #333;
+        }
+
+        .action-btn.primary {
+            background: #ffee00;
+            color: #000;
+        }
+
+        .action-btn.primary:hover {
+            background: #fff;
+        }
+
+        .footer-text {
+            margin-top: 20px;
+            font-size: 11px;
+            color: #000;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="brand">
+                <span>Game</span>
+                10%
+            </div>
+            <div class="chip-block">
+                <div class="chip-label">Your Stack</div>
+                <div class="chip-value">1,247</div>
+            </div>
+        </div>
+
+        <div class="info-strip">
+            <div class="info-item">
+                <div class="info-label">Round</div>
+                <div class="info-value">07<span style="color:#666">/12</span></div>
+            </div>
+            <div class="info-item">
+                <div class="info-label">Phase</div>
+                <div class="info-value highlight">MOVE</div>
+            </div>
+            <div class="info-item">
+                <div class="info-label">Time</div>
+                <div class="info-value">04</div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="square">
+                <span class="square-id">01</span>
+                <span class="square-total">1,200</span>
+                <span class="square-percent">0%</span>
+            </div>
+            <div class="square losing">
+                <span class="square-id">02</span>
+                <span class="square-total">3,500</span>
+                <span class="square-percent">0%</span>
+            </div>
+            <div class="square">
+                <span class="square-id">03</span>
+                <span class="square-total">2,800</span>
+                <span class="square-percent">0%</span>
+            </div>
+            <div class="square active">
+                <span class="square-id">04</span>
+                <span class="square-total">1,500</span>
+                <span class="square-percent">83%</span>
+            </div>
+        </div>
+
+        <div class="action-bar">
+            <button class="action-btn">Stay</button>
+            <button class="action-btn primary">Move Stack</button>
+        </div>
+
+        <div class="footer-text">Avoid the majority. Keep your chips.</div>
+    </div>
+</body>
+</html>
