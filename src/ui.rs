@@ -4,9 +4,35 @@ use crate::game::{CurrentRound, GameConfig, GamePhase, PhaseTimer, StartGameMess
 use crate::player::{ChipStack, CurrentSquare, IsHuman, Player};
 use crate::square::{Square, TotalChips};
 
-// UI marker components
+// =============================================================================
+// View State
+// =============================================================================
+
+/// The current UI view/screen
+#[derive(States, Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ViewState {
+    #[default]
+    Title,
+    Game,
+    GameOver,
+}
+
+// =============================================================================
+// View Marker Components
+// =============================================================================
+
 #[derive(Component)]
-struct UiRoot;
+struct TitleView;
+
+#[derive(Component)]
+struct GameView;
+
+#[derive(Component)]
+struct GameOverView;
+
+// =============================================================================
+// UI Components
+// =============================================================================
 
 #[derive(Component)]
 struct PlayerChipsText;
@@ -36,13 +62,14 @@ struct StartButton;
 struct RestartButton;
 
 #[derive(Component)]
-struct StartScreen;
+struct FinalChipsText;
 
 #[derive(Component)]
-struct GameOverScreen;
+struct ResultText;
 
-#[derive(Component)]
-struct GridContainer;
+// =============================================================================
+// Resources
+// =============================================================================
 
 /// Timer for fixed-rate square size updates (4 times per second)
 #[derive(Resource)]
@@ -54,31 +81,199 @@ impl Default for SquareSizeUpdateTimer {
     }
 }
 
+/// Stores final chip count for game over screen
+#[derive(Resource, Default)]
+struct FinalChipCount(u32);
+
+// =============================================================================
+// Plugin
+// =============================================================================
+
 pub fn plugin(app: &mut App) {
-    app.init_resource::<SquareSizeUpdateTimer>()
-        .add_systems(Startup, (setup_ui, show_start_screen).chain())
-        .add_systems(Update, update_player_chips_display)
-        .add_systems(Update, update_timer_display)
-        .add_systems(Update, update_round_display)
-        .add_systems(Update, update_square_displays)
-        .add_systems(Update, update_square_sizes)
-        .add_systems(Update, handle_keyboard_input)
-        .add_systems(Update, handle_start_button)
-        .add_systems(Update, handle_restart_button)
-        .add_systems(OnExit(GamePhase::WaitingToStart), hide_start_screen)
-        .add_systems(OnEnter(GamePhase::GameOver), show_game_over_screen)
-        .add_systems(OnExit(GamePhase::GameOver), hide_game_over_screen)
-        .add_systems(OnEnter(GamePhase::Movement), reset_player_chips_on_restart);
+    app.init_state::<ViewState>()
+        .init_resource::<SquareSizeUpdateTimer>()
+        .init_resource::<FinalChipCount>()
+        .add_systems(Startup, setup_camera)
+        // Title view
+        .add_systems(OnEnter(ViewState::Title), spawn_title_view)
+        .add_systems(OnExit(ViewState::Title), despawn_view::<TitleView>)
+        .add_systems(Update, handle_start_button.run_if(in_state(ViewState::Title)))
+        // Game view
+        .add_systems(OnEnter(ViewState::Game), spawn_game_view)
+        .add_systems(OnExit(ViewState::Game), despawn_view::<GameView>)
+        .add_systems(
+            Update,
+            (
+                update_player_chips_display,
+                update_timer_display,
+                update_round_display,
+                update_square_displays,
+                update_square_sizes,
+                handle_keyboard_input,
+            )
+                .run_if(in_state(ViewState::Game)),
+        )
+        // Game over view
+        .add_systems(OnEnter(ViewState::GameOver), spawn_game_over_view)
+        .add_systems(OnExit(ViewState::GameOver), despawn_view::<GameOverView>)
+        .add_systems(Update, handle_restart_button.run_if(in_state(ViewState::GameOver)))
+        // View state transitions based on game phase
+        .add_systems(Update, sync_view_with_game_phase)
+        // Reset chips on new game
+        .add_systems(OnEnter(GamePhase::Movement), reset_player_chips_on_restart)
+        // Capture final chips before transitioning to game over
+        .add_systems(OnEnter(GamePhase::GameOver), capture_final_chips);
 }
 
-fn setup_ui(mut commands: Commands) {
-    // Camera
-    commands.spawn(Camera2d);
+// =============================================================================
+// Setup
+// =============================================================================
 
-    // Main UI container
+fn setup_camera(mut commands: Commands) {
+    commands.spawn(Camera2d);
+}
+
+/// Generic system to despawn a view and all its children
+fn despawn_view<T: Component>(
+    mut commands: Commands, 
+    query: Query<Entity, With<T>>,
+    children_query: Query<&Children>,
+) {
+    for entity in query.iter() {
+        despawn_with_children(&mut commands, entity, &children_query);
+    }
+}
+
+fn despawn_with_children(commands: &mut Commands, entity: Entity, children_query: &Query<&Children>) {
+    if let Ok(children) = children_query.get(entity) {
+        for child in children.iter() {
+            despawn_with_children(commands, child, children_query);
+        }
+    }
+    commands.entity(entity).despawn();
+}
+
+// =============================================================================
+// View State Sync
+// =============================================================================
+
+fn sync_view_with_game_phase(
+    game_phase: Res<State<GamePhase>>,
+    view_state: Res<State<ViewState>>,
+    mut next_view: ResMut<NextState<ViewState>>,
+) {
+    let target_view = match game_phase.get() {
+        GamePhase::WaitingToStart => ViewState::Title,
+        GamePhase::Movement | GamePhase::Locked | GamePhase::Results => ViewState::Game,
+        GamePhase::GameOver => ViewState::GameOver,
+    };
+
+    if *view_state.get() != target_view {
+        next_view.set(target_view);
+    }
+}
+
+fn capture_final_chips(
+    human: Query<&ChipStack, With<IsHuman>>,
+    mut final_chips: ResMut<FinalChipCount>,
+) {
+    if let Ok(chips) = human.single() {
+        final_chips.0 = chips.0;
+    }
+}
+
+// =============================================================================
+// Title View
+// =============================================================================
+
+fn spawn_title_view(mut commands: Commands) {
     commands
         .spawn((
-            UiRoot,
+            TitleView,
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(Color::BLACK),
+        ))
+        .with_children(|parent| {
+            // Title
+            parent.spawn((
+                Text::new("TENPERCENT"),
+                TextFont {
+                    font_size: 64.0,
+                    ..default()
+                },
+                TextColor(Color::WHITE),
+                Node {
+                    margin: UiRect::bottom(Val::Px(20.0)),
+                    ..default()
+                },
+            ));
+
+            // Subtitle
+            parent.spawn((
+                Text::new("Avoid the losing square"),
+                TextFont {
+                    font_size: 20.0,
+                    ..default()
+                },
+                TextColor(Color::srgb(0.5, 0.5, 0.5)),
+                Node {
+                    margin: UiRect::bottom(Val::Px(60.0)),
+                    ..default()
+                },
+            ));
+
+            // Start button
+            parent
+                .spawn((
+                    StartButton,
+                    Button,
+                    Node {
+                        padding: UiRect::axes(Val::Px(50.0), Val::Px(20.0)),
+                        border: UiRect::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BorderColor::all(Color::WHITE),
+                    BackgroundColor(Color::BLACK),
+                ))
+                .with_children(|btn| {
+                    btn.spawn((
+                        Text::new("START"),
+                        TextFont {
+                            font_size: 32.0,
+                            ..default()
+                        },
+                        TextColor(Color::WHITE),
+                    ));
+                });
+        });
+}
+
+fn handle_start_button(
+    interaction: Query<&Interaction, (Changed<Interaction>, With<StartButton>)>,
+    mut start_msg: MessageWriter<StartGameMessage>,
+) {
+    for interaction in interaction.iter() {
+        if *interaction == Interaction::Pressed {
+            start_msg.write(StartGameMessage);
+        }
+    }
+}
+
+// =============================================================================
+// Game View
+// =============================================================================
+
+fn spawn_game_view(mut commands: Commands) {
+    commands
+        .spawn((
+            GameView,
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
@@ -101,7 +296,6 @@ fn setup_ui(mut commands: Commands) {
                     ..default()
                 })
                 .with_children(|header| {
-                    // Round display
                     header.spawn((
                         RoundText,
                         Text::new("Round 1/4"),
@@ -112,7 +306,6 @@ fn setup_ui(mut commands: Commands) {
                         TextColor(Color::WHITE),
                     ));
 
-                    // Timer display
                     header.spawn((
                         TimerText,
                         Text::new("2.0s"),
@@ -139,17 +332,14 @@ fn setup_ui(mut commands: Commands) {
                 },
             ));
 
-            // Grid container - 2x2 grid where each square scales from inner corner outward
+            // Grid container
             parent
-                .spawn((
-                    GridContainer,
-                    Node {
-                        width: Val::Px(520.0),
-                        height: Val::Px(520.0),
-                        flex_direction: FlexDirection::Column,
-                        ..default()
-                    },
-                ))
+                .spawn(Node {
+                    width: Val::Px(520.0),
+                    height: Val::Px(520.0),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
                 .with_children(|grid| {
                     // Top row
                     grid.spawn(Node {
@@ -159,9 +349,7 @@ fn setup_ui(mut commands: Commands) {
                         ..default()
                     })
                     .with_children(|row| {
-                        // Square 0 (top-left): align to bottom-right (inner corner)
                         spawn_square_cell(row, 0, AlignItems::End, JustifyContent::End);
-                        // Square 1 (top-right): align to bottom-left (inner corner)
                         spawn_square_cell(row, 1, AlignItems::End, JustifyContent::Start);
                     });
 
@@ -173,9 +361,7 @@ fn setup_ui(mut commands: Commands) {
                         ..default()
                     })
                     .with_children(|row| {
-                        // Square 2 (bottom-left): align to top-right (inner corner)
                         spawn_square_cell(row, 2, AlignItems::Start, JustifyContent::End);
-                        // Square 3 (bottom-right): align to top-left (inner corner)
                         spawn_square_cell(row, 3, AlignItems::Start, JustifyContent::Start);
                     });
                 });
@@ -202,7 +388,6 @@ fn spawn_square_cell(
     align: AlignItems,
     justify: JustifyContent,
 ) {
-    // Container cell that positions the square at the inner corner
     parent
         .spawn(Node {
             width: Val::Percent(50.0),
@@ -262,7 +447,7 @@ fn spawn_square_ui(parent: &mut ChildSpawnerCommands, square_id: u8) {
             // Player percentage
             square.spawn((
                 SquarePercentText(square_id),
-                Text::new("0%"),
+                Text::new(""),
                 TextFont {
                     font_size: 18.0,
                     ..default()
@@ -270,7 +455,7 @@ fn spawn_square_ui(parent: &mut ChildSpawnerCommands, square_id: u8) {
                 TextColor(Color::srgb(0.6, 0.6, 0.6)),
             ));
 
-            // Player marker - a small white circle (using a Node with border-radius effect)
+            // Player marker circle
             square.spawn((
                 PlayerMarker(square_id),
                 Node {
@@ -287,188 +472,125 @@ fn spawn_square_ui(parent: &mut ChildSpawnerCommands, square_id: u8) {
         });
 }
 
-fn show_start_screen(mut commands: Commands, ui_root: Query<Entity, With<UiRoot>>) {
-    if let Ok(root) = ui_root.single() {
-        commands.entity(root).with_children(|parent| {
+// =============================================================================
+// Game Over View
+// =============================================================================
+
+fn spawn_game_over_view(mut commands: Commands, final_chips: Res<FinalChipCount>) {
+    let chips = final_chips.0;
+
+    let (result_text, result_color) = if chips > 1000 {
+        (format!("+{} profit", chips - 1000), Color::srgb(0.3, 0.8, 0.3))
+    } else if chips < 1000 {
+        (format!("-{} loss", 1000 - chips), Color::srgb(0.8, 0.3, 0.3))
+    } else {
+        ("Break even".to_string(), Color::srgb(0.6, 0.6, 0.6))
+    };
+
+    commands
+        .spawn((
+            GameOverView,
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(Color::BLACK),
+        ))
+        .with_children(|parent| {
+            // Game over title
+            parent.spawn((
+                Text::new("GAME OVER"),
+                TextFont {
+                    font_size: 64.0,
+                    ..default()
+                },
+                TextColor(Color::WHITE),
+                Node {
+                    margin: UiRect::bottom(Val::Px(30.0)),
+                    ..default()
+                },
+            ));
+
+            // Final chips
+            parent.spawn((
+                FinalChipsText,
+                Text::new(format!("Final Chips: {}", chips)),
+                TextFont {
+                    font_size: 32.0,
+                    ..default()
+                },
+                TextColor(Color::WHITE),
+                Node {
+                    margin: UiRect::bottom(Val::Px(10.0)),
+                    ..default()
+                },
+            ));
+
+            // Profit/loss result
+            parent.spawn((
+                ResultText,
+                Text::new(result_text),
+                TextFont {
+                    font_size: 24.0,
+                    ..default()
+                },
+                TextColor(result_color),
+                Node {
+                    margin: UiRect::bottom(Val::Px(60.0)),
+                    ..default()
+                },
+            ));
+
+            // Restart button
             parent
                 .spawn((
-                    StartScreen,
+                    RestartButton,
+                    Button,
                     Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
+                        padding: UiRect::axes(Val::Px(50.0), Val::Px(20.0)),
+                        border: UiRect::all(Val::Px(2.0)),
                         ..default()
                     },
-                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.9)),
+                    BorderColor::all(Color::WHITE),
+                    BackgroundColor(Color::BLACK),
                 ))
-                .with_children(|overlay| {
-                    // Title
-                    overlay.spawn((
-                        Text::new("TENPERCENT"),
-                        TextFont {
-                            font_size: 48.0,
-                            ..default()
-                        },
-                        TextColor(Color::WHITE),
-                        Node {
-                            margin: UiRect::bottom(Val::Px(40.0)),
-                            ..default()
-                        },
-                    ));
-
-                    // Start button
-                    overlay
-                        .spawn((
-                            StartButton,
-                            Button,
-                            Node {
-                                padding: UiRect::axes(Val::Px(40.0), Val::Px(16.0)),
-                                border: UiRect::all(Val::Px(2.0)),
-                                ..default()
-                            },
-                            BorderColor::all(Color::WHITE),
-                            BackgroundColor(Color::BLACK),
-                        ))
-                        .with_children(|btn| {
-                            btn.spawn((
-                                Text::new("START"),
-                                TextFont {
-                                    font_size: 28.0,
-                                    ..default()
-                                },
-                                TextColor(Color::WHITE),
-                            ));
-                        });
-                });
-        });
-    }
-}
-
-fn hide_start_screen(mut commands: Commands, screen: Query<Entity, With<StartScreen>>) {
-    for entity in screen.iter() {
-        commands.entity(entity).despawn();
-    }
-}
-
-fn show_game_over_screen(
-    mut commands: Commands,
-    ui_root: Query<Entity, With<UiRoot>>,
-    human: Query<&ChipStack, With<IsHuman>>,
-) {
-    let final_chips = human.single().map(|c| c.0).unwrap_or(0);
-
-    if let Ok(root) = ui_root.single() {
-        commands.entity(root).with_children(|parent| {
-            parent
-                .spawn((
-                    GameOverScreen,
-                    Node {
-                        position_type: PositionType::Absolute,
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(100.0),
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.9)),
-                ))
-                .with_children(|overlay| {
-                    // Game over title
-                    overlay.spawn((
-                        Text::new("GAME OVER"),
-                        TextFont {
-                            font_size: 48.0,
-                            ..default()
-                        },
-                        TextColor(Color::WHITE),
-                    ));
-
-                    // Final chips
-                    overlay.spawn((
-                        Text::new(format!("Final Chips: {}", final_chips)),
+                .with_children(|btn| {
+                    btn.spawn((
+                        Text::new("PLAY AGAIN"),
                         TextFont {
                             font_size: 32.0,
                             ..default()
                         },
                         TextColor(Color::WHITE),
-                        Node {
-                            margin: UiRect::vertical(Val::Px(20.0)),
-                            ..default()
-                        },
                     ));
-
-                    // Profit/loss result
-                    let (result_text, result_color) = if final_chips > 1000 {
-                        (
-                            format!("+{} profit", final_chips - 1000),
-                            Color::srgb(0.3, 0.8, 0.3),
-                        )
-                    } else if final_chips < 1000 {
-                        (
-                            format!("-{} loss", 1000 - final_chips),
-                            Color::srgb(0.8, 0.3, 0.3),
-                        )
-                    } else {
-                        ("Break even".to_string(), Color::srgb(0.6, 0.6, 0.6))
-                    };
-
-                    overlay.spawn((
-                        Text::new(result_text),
-                        TextFont {
-                            font_size: 24.0,
-                            ..default()
-                        },
-                        TextColor(result_color),
-                        Node {
-                            margin: UiRect::bottom(Val::Px(40.0)),
-                            ..default()
-                        },
-                    ));
-
-                    // Restart button
-                    overlay
-                        .spawn((
-                            RestartButton,
-                            Button,
-                            Node {
-                                padding: UiRect::axes(Val::Px(40.0), Val::Px(16.0)),
-                                border: UiRect::all(Val::Px(2.0)),
-                                ..default()
-                            },
-                            BorderColor::all(Color::WHITE),
-                            BackgroundColor(Color::BLACK),
-                        ))
-                        .with_children(|btn| {
-                            btn.spawn((
-                                Text::new("PLAY AGAIN"),
-                                TextFont {
-                                    font_size: 28.0,
-                                    ..default()
-                                },
-                                TextColor(Color::WHITE),
-                            ));
-                        });
                 });
         });
+}
+
+fn handle_restart_button(
+    interaction: Query<&Interaction, (Changed<Interaction>, With<RestartButton>)>,
+    mut start_msg: MessageWriter<StartGameMessage>,
+) {
+    for interaction in interaction.iter() {
+        if *interaction == Interaction::Pressed {
+            start_msg.write(StartGameMessage);
+        }
     }
 }
 
-fn hide_game_over_screen(mut commands: Commands, screen: Query<Entity, With<GameOverScreen>>) {
-    for entity in screen.iter() {
-        commands.entity(entity).despawn();
-    }
-}
+// =============================================================================
+// Game View Update Systems
+// =============================================================================
 
 fn reset_player_chips_on_restart(
     mut players: Query<&mut ChipStack, With<Player>>,
     config: Res<GameConfig>,
     round: Res<CurrentRound>,
 ) {
-    // Only reset chips on round 1 (start of new game)
     if round.0 == 1 {
         for mut chips in players.iter_mut() {
             chips.0 = config.starting_chips;
@@ -522,25 +644,21 @@ fn update_square_sizes(
     mut timer: ResMut<SquareSizeUpdateTimer>,
     time: Res<Time>,
 ) {
-    // Only update 10 times per second
     timer.0.tick(time.delta());
     if !timer.0.just_finished() {
         return;
     }
 
-    // Calculate total chips in game
     let total_chips: u32 = players.iter().map(|c| c.0).sum();
     if total_chips == 0 {
         return;
     }
 
-    // Get chip counts per square
     let mut square_chips = [0u32; 4];
     for (square, total) in squares.iter() {
         square_chips[square.0 as usize] = total.0;
     }
 
-    // Calculate sizes - base size plus proportional bonus
     let base_size = 120.0_f32;
     let max_bonus = 100.0_f32;
 
@@ -570,14 +688,12 @@ fn update_square_displays(
     };
 
     for (square, total) in squares.iter() {
-        // Update total text
         for (text_square, mut text) in totals.iter_mut() {
             if text_square.0 == square.0 {
                 text.0 = format!("{}", total.0);
             }
         }
 
-        // Update percent text
         for (text_square, mut text) in percents.iter_mut() {
             if text_square.0 == square.0 {
                 if human_square.0 == square.0 && total.0 > 0 {
@@ -589,7 +705,6 @@ fn update_square_displays(
             }
         }
 
-        // Update marker - show white circle when player is in this square
         for (marker_square, mut bg_color, mut border_color) in markers.iter_mut() {
             if marker_square.0 == square.0 {
                 if human_square.0 == square.0 {
@@ -628,28 +743,6 @@ fn handle_keyboard_input(
     if let Some(square) = new_square {
         if let Ok(mut current) = human.single_mut() {
             current.0 = square;
-        }
-    }
-}
-
-fn handle_start_button(
-    interaction: Query<&Interaction, (Changed<Interaction>, With<StartButton>)>,
-    mut start_msg: MessageWriter<StartGameMessage>,
-) {
-    for interaction in interaction.iter() {
-        if *interaction == Interaction::Pressed {
-            start_msg.write(StartGameMessage);
-        }
-    }
-}
-
-fn handle_restart_button(
-    interaction: Query<&Interaction, (Changed<Interaction>, With<RestartButton>)>,
-    mut start_msg: MessageWriter<StartGameMessage>,
-) {
-    for interaction in interaction.iter() {
-        if *interaction == Interaction::Pressed {
-            start_msg.write(StartGameMessage);
         }
     }
 }
