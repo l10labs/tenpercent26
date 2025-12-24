@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+mod animation;
 mod bot;
 pub mod config;
 mod game;
@@ -12,6 +13,7 @@ pub struct TenpercentPlugin;
 impl Plugin for TenpercentPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
+            animation::plugin,
             game::plugin,
             player::plugin,
             square::plugin,
