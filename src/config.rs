@@ -56,17 +56,49 @@ pub const SQUARE_SIZE_UPDATE_INTERVAL: f32 = 0.25;
 // =============================================================================
 
 /// Window dimensions
-pub const WINDOW_WIDTH: u32 = 800;
-pub const WINDOW_HEIGHT: u32 = 700;
+pub const WINDOW_WIDTH: u32 = 700;
+pub const WINDOW_HEIGHT: u32 = 800;
+
+/// Container max width for brutalist layout
+pub const CONTAINER_MAX_WIDTH: f32 = 650.0;
 
 /// Grid container size in pixels
-pub const GRID_SIZE: f32 = 520.0;
+pub const GRID_SIZE: f32 = 600.0;
 
 /// Minimum square size in pixels
-pub const SQUARE_MIN_SIZE: f32 = 120.0;
+pub const SQUARE_MIN_SIZE: f32 = 140.0;
 
 /// Maximum bonus size added based on chip proportion
-pub const SQUARE_SIZE_BONUS: f32 = 100.0;
+pub const SQUARE_SIZE_BONUS: f32 = 80.0;
+
+/// Gap between elements
+pub const GAP_SMALL: f32 = 4.0;
+pub const GAP_MEDIUM: f32 = 20.0;
+
+// =============================================================================
+// Brutalist Color Palette
+// =============================================================================
+
+/// Primary accent color (orange-red) - #ff4400
+pub const COLOR_PRIMARY: (f32, f32, f32) = (1.0, 0.267, 0.0);
+
+/// Highlight color (yellow) - #ffee00
+pub const COLOR_HIGHLIGHT: (f32, f32, f32) = (1.0, 0.933, 0.0);
+
+/// Background black - #000
+pub const COLOR_BLACK: (f32, f32, f32) = (0.0, 0.0, 0.0);
+
+/// White - #fff
+pub const COLOR_WHITE: (f32, f32, f32) = (1.0, 1.0, 1.0);
+
+/// Gray text - #888
+pub const COLOR_GRAY: (f32, f32, f32) = (0.533, 0.533, 0.533);
+
+/// Dark gray - #666
+pub const COLOR_DARK_GRAY: (f32, f32, f32) = (0.4, 0.4, 0.4);
+
+/// Light gray (square accent bar) - #ddd
+pub const COLOR_LIGHT_GRAY: (f32, f32, f32) = (0.867, 0.867, 0.867);
 
 // =============================================================================
 // Derived Values (computed from above constants)

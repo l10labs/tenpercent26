@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::animation::{
     AnimatedValue, CountdownAnimation, DangerState, FlashEffect, GlowEffect,
-    ShakeEffect, get_timer_color, get_timer_pulse_scale, lerp_color,
+    ShakeEffect, get_timer_color, lerp_color,
 };
 use crate::config;
 use crate::game::{
@@ -11,6 +11,38 @@ use crate::game::{
 };
 use crate::player::{ChipStack, CurrentSquare, IsHuman, Player};
 use crate::square::{Square, TotalChips};
+
+// =============================================================================
+// Brutalist Color Helpers
+// =============================================================================
+
+fn color_primary() -> Color {
+    Color::srgb(config::COLOR_PRIMARY.0, config::COLOR_PRIMARY.1, config::COLOR_PRIMARY.2)
+}
+
+fn color_highlight() -> Color {
+    Color::srgb(config::COLOR_HIGHLIGHT.0, config::COLOR_HIGHLIGHT.1, config::COLOR_HIGHLIGHT.2)
+}
+
+fn color_black() -> Color {
+    Color::srgb(config::COLOR_BLACK.0, config::COLOR_BLACK.1, config::COLOR_BLACK.2)
+}
+
+fn color_white() -> Color {
+    Color::srgb(config::COLOR_WHITE.0, config::COLOR_WHITE.1, config::COLOR_WHITE.2)
+}
+
+fn color_gray() -> Color {
+    Color::srgb(config::COLOR_GRAY.0, config::COLOR_GRAY.1, config::COLOR_GRAY.2)
+}
+
+fn color_dark_gray() -> Color {
+    Color::srgb(config::COLOR_DARK_GRAY.0, config::COLOR_DARK_GRAY.1, config::COLOR_DARK_GRAY.2)
+}
+
+fn color_light_gray() -> Color {
+    Color::srgb(config::COLOR_LIGHT_GRAY.0, config::COLOR_LIGHT_GRAY.1, config::COLOR_LIGHT_GRAY.2)
+}
 
 // =============================================================================
 // View State
@@ -52,6 +84,9 @@ struct TimerText;
 struct RoundText;
 
 #[derive(Component)]
+struct PhaseText;
+
+#[derive(Component)]
 struct SquareNode(u8);
 
 #[derive(Component)]
@@ -59,6 +94,12 @@ struct SquareTotalText(u8);
 
 #[derive(Component)]
 struct SquarePercentText(u8);
+
+#[derive(Component)]
+struct SquareIdText(u8);
+
+#[derive(Component)]
+struct SquareAccentBar(u8);
 
 #[derive(Component)]
 struct PlayerMarker(u8);
@@ -87,7 +128,7 @@ struct LockInOverlay;
 
 /// Component for key highlight effect
 #[derive(Component)]
-struct KeyHighlight(u8);
+struct KeyHighlight(#[allow(dead_code)] u8);
 
 /// Stores the last pressed key for highlight effect
 #[derive(Resource, Default)]
@@ -102,17 +143,23 @@ struct StartButton;
 #[derive(Component)]
 struct RestartButton;
 
+#[allow(dead_code)]
 #[derive(Component)]
 struct FinalChipsText;
 
+#[allow(dead_code)]
 #[derive(Component)]
 struct ResultText;
 
 #[derive(Component)]
 struct WalletText;
 
+#[allow(dead_code)]
 #[derive(Component)]
 struct EntryCostText;
+
+#[derive(Component)]
+struct FooterText;
 
 // =============================================================================
 // Resources
@@ -159,6 +206,7 @@ pub fn plugin(app: &mut App) {
                 update_timer_display,
                 update_timer_animation,
                 update_round_display,
+                update_phase_display,
                 update_square_displays,
                 update_square_sizes,
                 update_danger_indicator,
@@ -247,7 +295,7 @@ fn capture_final_chips(
 }
 
 // =============================================================================
-// Title View
+// Title View - Brutalist Style
 // =============================================================================
 
 fn spawn_title_view(mut commands: Commands, wallet: Res<PlayerWallet>, config: Res<GameConfig>) {
@@ -262,108 +310,149 @@ fn spawn_title_view(mut commands: Commands, wallet: Res<PlayerWallet>, config: R
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                padding: UiRect::all(Val::Px(config::GAP_MEDIUM)),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.02, 0.02, 0.05)),
+            BackgroundColor(color_primary()),
         ))
         .with_children(|parent| {
-            // Wallet display at top
-            parent.spawn((
-                WalletText,
-                Text::new(format!("Wallet: {} chips", wallet.chips)),
-                TextFont {
-                    font_size: 24.0,
-                    ..default()
-                },
-                TextColor(Color::srgb(0.7, 0.7, 0.7)),
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(20.0),
-                    right: Val::Px(20.0),
-                    ..default()
-                },
-            ));
-
-            // Title
-            parent.spawn((
-                Text::new("TENPERCENT"),
-                TextFont {
-                    font_size: 72.0,
-                    ..default()
-                },
-                TextColor(Color::srgb(1.0, 0.9, 0.3)), // Gold color
-                Node {
-                    margin: UiRect::bottom(Val::Px(20.0)),
-                    ..default()
-                },
-            ));
-
-            // Subtitle
-            parent.spawn((
-                Text::new("Avoid the losing square"),
-                TextFont {
-                    font_size: 20.0,
-                    ..default()
-                },
-                TextColor(Color::srgb(0.5, 0.5, 0.5)),
-                Node {
-                    margin: UiRect::bottom(Val::Px(40.0)),
-                    ..default()
-                },
-            ));
-
-            // Entry cost
-            parent.spawn((
-                EntryCostText,
-                Text::new(format!("Entry: {} chips", config.entry_cost)),
-                TextFont {
-                    font_size: 20.0,
-                    ..default()
-                },
-                TextColor(if can_afford {
-                    Color::srgb(0.5, 0.5, 0.5)
-                } else {
-                    Color::srgb(0.8, 0.3, 0.3)
-                }),
-                Node {
-                    margin: UiRect::bottom(Val::Px(20.0)),
-                    ..default()
-                },
-            ));
-
-            // Start button
+            // Container
             parent
-                .spawn((
-                    StartButton,
-                    Button,
-                    Node {
-                        padding: UiRect::axes(Val::Px(50.0), Val::Px(20.0)),
-                        border: UiRect::all(Val::Px(3.0)),
-                        ..default()
-                    },
-                    BorderColor::all(if can_afford {
-                        Color::srgb(0.3, 0.8, 0.4)
-                    } else {
-                        Color::srgb(0.3, 0.3, 0.3)
-                    }),
-                    BackgroundColor(if can_afford {
-                        Color::srgb(0.1, 0.2, 0.1)
-                    } else {
-                        Color::srgb(0.05, 0.05, 0.05)
-                    }),
-                ))
-                .with_children(|btn| {
-                    btn.spawn((
-                        Text::new(if can_afford { "START" } else { "INSUFFICIENT FUNDS" }),
+                .spawn(Node {
+                    max_width: Val::Px(config::CONTAINER_MAX_WIDTH),
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|container| {
+                    // Header with brand and wallet
+                    container
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::End,
+                            margin: UiRect::bottom(Val::Px(config::GAP_MEDIUM)),
+                            ..default()
+                        })
+                        .with_children(|header| {
+                            // Brand
+                            header
+                                .spawn(Node {
+                                    flex_direction: FlexDirection::Column,
+                                    ..default()
+                                })
+                                .with_children(|brand| {
+                                    brand.spawn((
+                                        Text::new("GAME"),
+                                        TextFont {
+                                            font_size: 24.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_white()),
+                                        TextLayout {
+                                            ..default()
+                                        },
+                                    ));
+                                    brand.spawn((
+                                        Text::new("10%"),
+                                        TextFont {
+                                            font_size: 64.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_black()),
+                                    ));
+                                });
+
+                            // Chip block
+                            header
+                                .spawn((
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(30.0), Val::Px(20.0)),
+                                        flex_direction: FlexDirection::Column,
+                                        align_items: AlignItems::End,
+                                        ..default()
+                                    },
+                                    BackgroundColor(color_black()),
+                                ))
+                                .with_children(|chip_block| {
+                                    chip_block.spawn((
+                                        Text::new("YOUR STACK"),
+                                        TextFont {
+                                            font_size: 10.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_gray()),
+                                    ));
+                                    chip_block.spawn((
+                                        WalletText,
+                                        Text::new(format_number(wallet.chips)),
+                                        TextFont {
+                                            font_size: 48.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_white()),
+                                    ));
+                                });
+                        });
+
+                    // Info strip
+                    container
+                        .spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Row,
+                                margin: UiRect::bottom(Val::Px(config::GAP_SMALL)),
+                                ..default()
+                            },
+                            BackgroundColor(color_black()),
+                        ))
+                        .with_children(|strip| {
+                            // Entry Cost
+                            spawn_info_item(strip, "ENTRY COST", &format_number(config.entry_cost), false, true);
+                            // Status
+                            spawn_info_item(strip, "STATUS", if can_afford { "READY" } else { "BROKE" }, true, false);
+                        });
+
+                    // Start button
+                    container
+                        .spawn((
+                            StartButton,
+                            Button,
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::all(Val::Px(20.0)),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            BackgroundColor(if can_afford { color_highlight() } else { color_black() }),
+                        ))
+                        .with_children(|btn| {
+                            btn.spawn((
+                                Text::new(if can_afford { "START GAME" } else { "INSUFFICIENT FUNDS" }),
+                                TextFont {
+                                    font_size: 14.0,
+                                    ..default()
+                                },
+                                TextColor(if can_afford { color_black() } else { color_gray() }),
+                            ));
+                        });
+
+                    // Footer text
+                    container.spawn((
+                        FooterText,
+                        Text::new("AVOID THE MAJORITY. KEEP YOUR CHIPS."),
                         TextFont {
-                            font_size: 32.0,
+                            font_size: 11.0,
                             ..default()
                         },
-                        TextColor(if can_afford {
-                            Color::srgb(0.4, 1.0, 0.5)
-                        } else {
-                            Color::srgb(0.3, 0.3, 0.3)
-                        }),
+                        TextColor(color_black()),
+                        Node {
+                            margin: UiRect::top(Val::Px(config::GAP_MEDIUM)),
+                            ..default()
+                        },
                     ));
                 });
         });
@@ -381,7 +470,7 @@ fn handle_start_button(
 }
 
 // =============================================================================
-// Game View
+// Game View - Brutalist Style
 // =============================================================================
 
 fn spawn_game_view(mut commands: Commands) {
@@ -393,219 +482,432 @@ fn spawn_game_view(mut commands: Commands) {
                 height: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::FlexStart,
-                padding: UiRect::all(Val::Px(20.0)),
+                justify_content: JustifyContent::Center,
+                padding: UiRect::all(Val::Px(config::GAP_MEDIUM)),
                 ..default()
             },
-            // Dark blue-gray gradient-like background
-            BackgroundColor(Color::srgb(0.02, 0.02, 0.05)),
+            BackgroundColor(color_primary()),
         ))
         .with_children(|parent| {
-            // Header row
+            // Container
             parent
                 .spawn(Node {
+                    max_width: Val::Px(config::CONTAINER_MAX_WIDTH),
                     width: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Row,
-                    justify_content: JustifyContent::SpaceBetween,
-                    margin: UiRect::bottom(Val::Px(10.0)),
-                    ..default()
-                })
-                .with_children(|header| {
-                    header.spawn((
-                        RoundText,
-                        Text::new("Round 1/4"),
-                        TextFont {
-                            font_size: 24.0,
-                            ..default()
-                        },
-                        TextColor(Color::WHITE),
-                    ));
-
-                    header.spawn((
-                        TimerText,
-                        CountdownAnimation::default(),
-                        Text::new("2.0s"),
-                        TextFont {
-                            font_size: 24.0,
-                            ..default()
-                        },
-                        TextColor(Color::WHITE),
-                        Node {
-                            // Enable transform for scaling animation
-                            ..default()
-                        },
-                    ));
-                });
-
-            // Player chips display
-            parent.spawn((
-                PlayerChipsText,
-                AnimatedValue::new(1000, 2000.0), // Speed: 2000 chips per second animation
-                Text::new("Your Chips: 1,000"),
-                TextFont {
-                    font_size: 32.0,
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-                Node {
-                    margin: UiRect::vertical(Val::Px(20.0)),
-                    ..default()
-                },
-            ));
-
-            // Grid container
-            parent
-                .spawn(Node {
-                    width: Val::Px(config::GRID_SIZE),
-                    height: Val::Px(config::GRID_SIZE),
                     flex_direction: FlexDirection::Column,
                     ..default()
                 })
-                .with_children(|grid| {
-                    // Top row
-                    grid.spawn(Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(50.0),
-                        flex_direction: FlexDirection::Row,
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        spawn_square_cell(row, 0, AlignItems::End, JustifyContent::End);
-                        spawn_square_cell(row, 1, AlignItems::End, JustifyContent::Start);
-                    });
+                .with_children(|container| {
+                    // Header with brand and chips
+                    container
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::End,
+                            margin: UiRect::bottom(Val::Px(config::GAP_MEDIUM)),
+                            ..default()
+                        })
+                        .with_children(|header| {
+                            // Brand
+                            header
+                                .spawn(Node {
+                                    flex_direction: FlexDirection::Column,
+                                    ..default()
+                                })
+                                .with_children(|brand| {
+                                    brand.spawn((
+                                        Text::new("GAME"),
+                                        TextFont {
+                                            font_size: 24.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_white()),
+                                    ));
+                                    brand.spawn((
+                                        Text::new("10%"),
+                                        TextFont {
+                                            font_size: 64.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_black()),
+                                    ));
+                                });
 
-                    // Bottom row
-                    grid.spawn(Node {
-                        width: Val::Percent(100.0),
-                        height: Val::Percent(50.0),
-                        flex_direction: FlexDirection::Row,
-                        ..default()
-                    })
-                    .with_children(|row| {
-                        spawn_square_cell(row, 2, AlignItems::Start, JustifyContent::End);
-                        spawn_square_cell(row, 3, AlignItems::Start, JustifyContent::Start);
-                    });
+                            // Chip block
+                            header
+                                .spawn((
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(30.0), Val::Px(20.0)),
+                                        flex_direction: FlexDirection::Column,
+                                        align_items: AlignItems::End,
+                                        ..default()
+                                    },
+                                    BackgroundColor(color_black()),
+                                ))
+                                .with_children(|chip_block| {
+                                    chip_block.spawn((
+                                        Text::new("YOUR STACK"),
+                                        TextFont {
+                                            font_size: 10.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_gray()),
+                                    ));
+                                    chip_block.spawn((
+                                        PlayerChipsText,
+                                        AnimatedValue::new(1000, 2000.0),
+                                        Text::new("1,000"),
+                                        TextFont {
+                                            font_size: 48.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_white()),
+                                    ));
+                                });
+                        });
+
+                    // Info strip
+                    container
+                        .spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Row,
+                                margin: UiRect::bottom(Val::Px(config::GAP_SMALL)),
+                                ..default()
+                            },
+                            BackgroundColor(color_black()),
+                        ))
+                        .with_children(|strip| {
+                            spawn_info_item_with_component(strip, "ROUND", "1/4", false, true, RoundText);
+                            spawn_info_item_with_component(strip, "PHASE", "MOVE", true, true, PhaseText);
+                            spawn_info_item_with_timer(strip, "TIME", "2.0", false, false);
+                        });
+
+                    // Grid
+                    container
+                        .spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Column,
+                                padding: UiRect::all(Val::Px(config::GAP_SMALL)),
+                                row_gap: Val::Px(config::GAP_SMALL),
+                                ..default()
+                            },
+                            BackgroundColor(color_black()),
+                        ))
+                        .with_children(|grid| {
+                            // Top row
+                            grid.spawn(Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Row,
+                                column_gap: Val::Px(config::GAP_SMALL),
+                                ..default()
+                            })
+                            .with_children(|row| {
+                                spawn_brutalist_square(row, 0);
+                                spawn_brutalist_square(row, 1);
+                            });
+
+                            // Bottom row
+                            grid.spawn(Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Row,
+                                column_gap: Val::Px(config::GAP_SMALL),
+                                ..default()
+                            })
+                            .with_children(|row| {
+                                spawn_brutalist_square(row, 2);
+                                spawn_brutalist_square(row, 3);
+                            });
+                        });
+
+                    // Action bar
+                    container
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Row,
+                            margin: UiRect::top(Val::Px(config::GAP_SMALL)),
+                            column_gap: Val::Px(config::GAP_SMALL),
+                            ..default()
+                        })
+                        .with_children(|bar| {
+                            // Stay button (visual only)
+                            bar.spawn((
+                                Node {
+                                    flex_grow: 1.0,
+                                    padding: UiRect::all(Val::Px(20.0)),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(color_black()),
+                            ))
+                            .with_children(|btn| {
+                                btn.spawn((
+                                    Text::new("KEYS 1-4 TO MOVE"),
+                                    TextFont {
+                                        font_size: 14.0,
+                                        ..default()
+                                    },
+                                    TextColor(color_white()),
+                                ));
+                            });
+
+                            // Move button (visual indicator)
+                            bar.spawn((
+                                Node {
+                                    flex_grow: 1.0,
+                                    padding: UiRect::all(Val::Px(20.0)),
+                                    justify_content: JustifyContent::Center,
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(color_highlight()),
+                            ))
+                            .with_children(|btn| {
+                                btn.spawn((
+                                    Text::new("MOVE TO SURVIVE"),
+                                    TextFont {
+                                        font_size: 14.0,
+                                        ..default()
+                                    },
+                                    TextColor(color_black()),
+                                ));
+                            });
+                        });
+
+                    // Footer text
+                    container.spawn((
+                        FooterText,
+                        Text::new("AVOID THE MAJORITY. KEEP YOUR CHIPS."),
+                        TextFont {
+                            font_size: 11.0,
+                            ..default()
+                        },
+                        TextColor(color_black()),
+                        Node {
+                            margin: UiRect::top(Val::Px(config::GAP_MEDIUM)),
+                            align_self: AlignSelf::Center,
+                            ..default()
+                        },
+                    ));
                 });
+        });
+}
 
-            // Controls hint
-            parent.spawn((
-                Text::new("Press 1-4 to move to a square"),
+/// Spawn an info strip item
+fn spawn_info_item(
+    parent: &mut ChildSpawnerCommands,
+    label: &str,
+    value: &str,
+    highlight: bool,
+    has_border: bool,
+) {
+    parent
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                padding: UiRect::axes(Val::Px(20.0), Val::Px(15.0)),
+                flex_direction: FlexDirection::Column,
+                border: if has_border {
+                    UiRect::right(Val::Px(config::GAP_SMALL))
+                } else {
+                    UiRect::ZERO
+                },
+                ..default()
+            },
+            BorderColor::all(color_primary()),
+        ))
+        .with_children(|item| {
+            item.spawn((
+                Text::new(label),
                 TextFont {
-                    font_size: 16.0,
+                    font_size: 10.0,
                     ..default()
                 },
-                TextColor(Color::srgb(0.5, 0.5, 0.5)),
-                Node {
-                    margin: UiRect::top(Val::Px(20.0)),
+                TextColor(color_dark_gray()),
+            ));
+            item.spawn((
+                Text::new(value),
+                TextFont {
+                    font_size: 28.0,
                     ..default()
                 },
+                TextColor(if highlight { color_primary() } else { color_white() }),
             ));
         });
 }
 
-fn spawn_square_cell(
+/// Spawn an info strip item with a marker component on the value
+fn spawn_info_item_with_component<T: Component>(
     parent: &mut ChildSpawnerCommands,
-    square_id: u8,
-    align: AlignItems,
-    justify: JustifyContent,
+    label: &str,
+    value: &str,
+    highlight: bool,
+    has_border: bool,
+    marker: T,
 ) {
     parent
-        .spawn(Node {
-            width: Val::Percent(50.0),
-            height: Val::Percent(100.0),
-            align_items: align,
-            justify_content: justify,
-            padding: UiRect::all(Val::Px(4.0)),
-            ..default()
-        })
-        .with_children(|cell| {
-            spawn_square_ui(cell, square_id);
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                padding: UiRect::axes(Val::Px(20.0), Val::Px(15.0)),
+                flex_direction: FlexDirection::Column,
+                border: if has_border {
+                    UiRect::right(Val::Px(config::GAP_SMALL))
+                } else {
+                    UiRect::ZERO
+                },
+                ..default()
+            },
+            BorderColor::all(color_primary()),
+        ))
+        .with_children(|item| {
+            item.spawn((
+                Text::new(label),
+                TextFont {
+                    font_size: 10.0,
+                    ..default()
+                },
+                TextColor(color_dark_gray()),
+            ));
+            item.spawn((
+                marker,
+                Text::new(value),
+                TextFont {
+                    font_size: 28.0,
+                    ..default()
+                },
+                TextColor(if highlight { color_primary() } else { color_white() }),
+            ));
         });
 }
 
-/// Get the base color for a square (distinct hue per square)
-fn get_square_color(square_id: u8) -> Color {
-    match square_id {
-        0 => Color::srgb(0.2, 0.4, 0.7),  // Blue
-        1 => Color::srgb(0.2, 0.6, 0.4),  // Green
-        2 => Color::srgb(0.5, 0.3, 0.6),  // Purple
-        3 => Color::srgb(0.7, 0.4, 0.2),  // Orange
-        _ => Color::srgb(0.3, 0.3, 0.3),  // Gray fallback
-    }
+/// Spawn timer info item
+fn spawn_info_item_with_timer(
+    parent: &mut ChildSpawnerCommands,
+    label: &str,
+    value: &str,
+    _highlight: bool,
+    has_border: bool,
+) {
+    parent
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                padding: UiRect::axes(Val::Px(20.0), Val::Px(15.0)),
+                flex_direction: FlexDirection::Column,
+                border: if has_border {
+                    UiRect::right(Val::Px(config::GAP_SMALL))
+                } else {
+                    UiRect::ZERO
+                },
+                ..default()
+            },
+            BorderColor::all(color_primary()),
+        ))
+        .with_children(|item| {
+            item.spawn((
+                Text::new(label),
+                TextFont {
+                    font_size: 10.0,
+                    ..default()
+                },
+                TextColor(color_dark_gray()),
+            ));
+            item.spawn((
+                TimerText,
+                CountdownAnimation::default(),
+                Text::new(value),
+                TextFont {
+                    font_size: 28.0,
+                    ..default()
+                },
+                TextColor(color_white()),
+            ));
+        });
 }
 
-/// Get a darker version of the square color for background
-fn get_square_bg_color(square_id: u8) -> Color {
-    match square_id {
-        0 => Color::srgb(0.05, 0.1, 0.18),
-        1 => Color::srgb(0.05, 0.15, 0.1),
-        2 => Color::srgb(0.12, 0.07, 0.15),
-        3 => Color::srgb(0.18, 0.1, 0.05),
-        _ => Color::srgb(0.1, 0.1, 0.1),
-    }
-}
-
-fn spawn_square_ui(parent: &mut ChildSpawnerCommands, square_id: u8) {
-    // Initial size will be updated by update_square_sizes system
-    let initial_size = config::SQUARE_MIN_SIZE + config::SQUARE_SIZE_BONUS * 0.5;
-    let border_color = get_square_color(square_id);
-    let bg_color = get_square_bg_color(square_id);
-    
+/// Spawn a brutalist-styled square
+fn spawn_brutalist_square(parent: &mut ChildSpawnerCommands, square_id: u8) {
     parent
         .spawn((
             SquareNode(square_id),
             KeyHighlight(square_id),
             Node {
-                width: Val::Px(initial_size),
-                height: Val::Px(initial_size),
+                flex_grow: 1.0,
+                flex_basis: Val::Percent(50.0),
+                min_height: Val::Px(config::SQUARE_MIN_SIZE),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border: UiRect::all(Val::Px(3.0)),
+                padding: UiRect::all(Val::Px(20.0)),
+                position_type: PositionType::Relative,
                 ..default()
             },
-            BorderColor::all(border_color),
-            BackgroundColor(bg_color),
+            BackgroundColor(color_white()),
         ))
         .with_children(|square| {
-            // Square number label (key hint)
+            // Top accent bar
             square.spawn((
-                Text::new(format!("[{}]", square_id + 1)),
+                SquareAccentBar(square_id),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(0.0),
+                    left: Val::Px(0.0),
+                    right: Val::Px(0.0),
+                    height: Val::Px(8.0),
+                    ..default()
+                },
+                BackgroundColor(color_light_gray()),
+            ));
+
+            // Square ID in top left
+            square.spawn((
+                SquareIdText(square_id),
+                Text::new(format!("{:02}", square_id + 1)),
                 TextFont {
                     font_size: 14.0,
                     ..default()
                 },
-                TextColor(Color::srgb(0.5, 0.5, 0.5)),
+                TextColor(Color::srgb(0.8, 0.8, 0.8)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(15.0),
+                    left: Val::Px(15.0),
+                    ..default()
+                },
             ));
 
-            // Total chips in square (with animated value)
+            // Total chips
             square.spawn((
                 SquareTotalText(square_id),
                 AnimatedValue::new(0, 3000.0),
                 Text::new("0"),
                 TextFont {
-                    font_size: 32.0,
+                    font_size: 56.0,
                     ..default()
                 },
-                TextColor(Color::WHITE),
-                Node {
-                    margin: UiRect::vertical(Val::Px(8.0)),
-                    ..default()
-                },
+                TextColor(color_black()),
             ));
 
-            // Player percentage
+            // Percentage
             square.spawn((
                 SquarePercentText(square_id),
-                Text::new(""),
+                Text::new("0%"),
                 TextFont {
-                    font_size: 18.0,
+                    font_size: 20.0,
                     ..default()
                 },
-                TextColor(Color::srgb(0.7, 0.7, 0.7)),
+                TextColor(color_gray()),
+                Node {
+                    margin: UiRect::top(Val::Px(10.0)),
+                    ..default()
+                },
             ));
 
-            // Player marker circle
+            // Player marker
             square.spawn((
                 PlayerMarker(square_id),
                 PlayerMarkerAnimation::new(square_id),
@@ -624,7 +926,7 @@ fn spawn_square_ui(parent: &mut ChildSpawnerCommands, square_id: u8) {
 }
 
 // =============================================================================
-// Game Over View
+// Game Over View - Brutalist Style
 // =============================================================================
 
 fn spawn_game_over_view(
@@ -644,18 +946,12 @@ fn spawn_game_over_view(
     let new_wallet = wallet.chips + chips;
     let can_afford_next = new_wallet >= entry_cost;
 
-    let (result_text, result_color) = if chips > entry_cost {
-        (
-            format!("+{} profit", chips - entry_cost),
-            Color::srgb(0.3, 0.8, 0.3),
-        )
+    let (result_text, is_profit) = if chips > entry_cost {
+        (format!("+{}", format_number(chips - entry_cost)), true)
     } else if chips < entry_cost {
-        (
-            format!("-{} loss", entry_cost - chips),
-            Color::srgb(0.8, 0.3, 0.3),
-        )
+        (format!("-{}", format_number(entry_cost - chips)), false)
     } else {
-        ("Break even".to_string(), Color::srgb(0.6, 0.6, 0.6))
+        ("EVEN".to_string(), true)
     };
 
     commands
@@ -667,128 +963,145 @@ fn spawn_game_over_view(
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                padding: UiRect::all(Val::Px(config::GAP_MEDIUM)),
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.02, 0.02, 0.05)),
+            BackgroundColor(color_primary()),
         ))
         .with_children(|parent| {
-            // Wallet display at top
-            parent.spawn((
-                WalletText,
-                Text::new(format!("Wallet: {} chips", new_wallet)),
-                TextFont {
-                    font_size: 24.0,
-                    ..default()
-                },
-                TextColor(Color::srgb(0.7, 0.7, 0.7)),
-                Node {
-                    position_type: PositionType::Absolute,
-                    top: Val::Px(20.0),
-                    right: Val::Px(20.0),
-                    ..default()
-                },
-            ));
-
-            // Game over title
-            parent.spawn((
-                Text::new("GAME OVER"),
-                TextFont {
-                    font_size: 64.0,
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-                Node {
-                    margin: UiRect::bottom(Val::Px(30.0)),
-                    ..default()
-                },
-            ));
-
-            // Final chips from this game
-            parent.spawn((
-                FinalChipsText,
-                Text::new(format!("Game Result: {} chips", chips)),
-                TextFont {
-                    font_size: 32.0,
-                    ..default()
-                },
-                TextColor(Color::WHITE),
-                Node {
-                    margin: UiRect::bottom(Val::Px(10.0)),
-                    ..default()
-                },
-            ));
-
-            // Profit/loss result
-            parent.spawn((
-                ResultText,
-                Text::new(result_text),
-                TextFont {
-                    font_size: 24.0,
-                    ..default()
-                },
-                TextColor(result_color),
-                Node {
-                    margin: UiRect::bottom(Val::Px(40.0)),
-                    ..default()
-                },
-            ));
-
-            // Entry cost for next game
-            parent.spawn((
-                EntryCostText,
-                Text::new(format!("Next game: {} chips", entry_cost)),
-                TextFont {
-                    font_size: 20.0,
-                    ..default()
-                },
-                TextColor(if can_afford_next {
-                    Color::srgb(0.5, 0.5, 0.5)
-                } else {
-                    Color::srgb(0.8, 0.3, 0.3)
-                }),
-                Node {
-                    margin: UiRect::bottom(Val::Px(20.0)),
-                    ..default()
-                },
-            ));
-
-            // Restart button
+            // Container
             parent
-                .spawn((
-                    RestartButton,
-                    Button,
-                    Node {
-                        padding: UiRect::axes(Val::Px(50.0), Val::Px(20.0)),
-                        border: UiRect::all(Val::Px(3.0)),
-                        ..default()
-                    },
-                    BorderColor::all(if can_afford_next {
-                        Color::srgb(0.3, 0.8, 0.4)
-                    } else {
-                        Color::srgb(0.3, 0.3, 0.3)
-                    }),
-                    BackgroundColor(if can_afford_next {
-                        Color::srgb(0.1, 0.2, 0.1)
-                    } else {
-                        Color::srgb(0.05, 0.05, 0.05)
-                    }),
-                ))
-                .with_children(|btn| {
-                    btn.spawn((
-                        Text::new(if can_afford_next {
-                            "PLAY AGAIN"
-                        } else {
-                            "INSUFFICIENT FUNDS"
-                        }),
+                .spawn(Node {
+                    max_width: Val::Px(config::CONTAINER_MAX_WIDTH),
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                })
+                .with_children(|container| {
+                    // Header
+                    container
+                        .spawn(Node {
+                            width: Val::Percent(100.0),
+                            flex_direction: FlexDirection::Row,
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::End,
+                            margin: UiRect::bottom(Val::Px(config::GAP_MEDIUM)),
+                            ..default()
+                        })
+                        .with_children(|header| {
+                            // Brand
+                            header
+                                .spawn(Node {
+                                    flex_direction: FlexDirection::Column,
+                                    ..default()
+                                })
+                                .with_children(|brand| {
+                                    brand.spawn((
+                                        Text::new("GAME"),
+                                        TextFont {
+                                            font_size: 24.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_white()),
+                                    ));
+                                    brand.spawn((
+                                        Text::new("OVER"),
+                                        TextFont {
+                                            font_size: 64.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_black()),
+                                    ));
+                                });
+
+                            // New wallet
+                            header
+                                .spawn((
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(30.0), Val::Px(20.0)),
+                                        flex_direction: FlexDirection::Column,
+                                        align_items: AlignItems::End,
+                                        ..default()
+                                    },
+                                    BackgroundColor(color_black()),
+                                ))
+                                .with_children(|chip_block| {
+                                    chip_block.spawn((
+                                        Text::new("YOUR STACK"),
+                                        TextFont {
+                                            font_size: 10.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_gray()),
+                                    ));
+                                    chip_block.spawn((
+                                        WalletText,
+                                        Text::new(format_number(new_wallet)),
+                                        TextFont {
+                                            font_size: 48.0,
+                                            ..default()
+                                        },
+                                        TextColor(color_white()),
+                                    ));
+                                });
+                        });
+
+                    // Results strip
+                    container
+                        .spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                flex_direction: FlexDirection::Row,
+                                margin: UiRect::bottom(Val::Px(config::GAP_SMALL)),
+                                ..default()
+                            },
+                            BackgroundColor(color_black()),
+                        ))
+                        .with_children(|strip| {
+                            spawn_info_item(strip, "GAME RESULT", &format_number(chips), false, true);
+                            spawn_info_item(strip, "PROFIT/LOSS", &result_text, !is_profit, true);
+                            spawn_info_item(strip, "NEXT ENTRY", &format_number(entry_cost), false, false);
+                        });
+
+                    // Play again button
+                    container
+                        .spawn((
+                            RestartButton,
+                            Button,
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::all(Val::Px(20.0)),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            BackgroundColor(if can_afford_next { color_highlight() } else { color_black() }),
+                        ))
+                        .with_children(|btn| {
+                            btn.spawn((
+                                Text::new(if can_afford_next { "PLAY AGAIN" } else { "INSUFFICIENT FUNDS" }),
+                                TextFont {
+                                    font_size: 14.0,
+                                    ..default()
+                                },
+                                TextColor(if can_afford_next { color_black() } else { color_gray() }),
+                            ));
+                        });
+
+                    // Footer text
+                    container.spawn((
+                        FooterText,
+                        Text::new("AVOID THE MAJORITY. KEEP YOUR CHIPS."),
                         TextFont {
-                            font_size: 32.0,
+                            font_size: 11.0,
                             ..default()
                         },
-                        TextColor(if can_afford_next {
-                            Color::srgb(0.4, 1.0, 0.5)
-                        } else {
-                            Color::srgb(0.3, 0.3, 0.3)
-                        }),
+                        TextColor(color_black()),
+                        Node {
+                            margin: UiRect::top(Val::Px(config::GAP_MEDIUM)),
+                            align_self: AlignSelf::Center,
+                            ..default()
+                        },
                     ));
                 });
         });
@@ -831,19 +1144,19 @@ fn update_player_chips_display(
         
         // Display the animated value
         let display_value = anim.display_value();
-        text.0 = format!("Your Chips: {}", format_number(display_value));
+        text.0 = format_number(display_value);
         
         // Color feedback based on whether gaining or losing
         let diff = chips.0 as f32 - anim.current;
         if diff > 10.0 {
-            // Gaining chips - green tint
-            color.0 = Color::srgb(0.5, 1.0, 0.5);
+            // Gaining chips - highlight
+            color.0 = color_highlight();
         } else if diff < -10.0 {
-            // Losing chips - red tint
-            color.0 = Color::srgb(1.0, 0.5, 0.5);
+            // Losing chips - primary (red-orange)
+            color.0 = color_primary();
         } else {
             // Stable - white
-            color.0 = Color::WHITE;
+            color.0 = color_white();
         }
     }
 }
@@ -870,16 +1183,17 @@ fn update_timer_display(
         match phase.get() {
             GamePhase::Movement => {
                 let remaining = timer.0.remaining_secs();
-                text.0 = format!("{:.1}s", remaining);
+                let secs = remaining.ceil() as u32;
+                text.0 = format!("{:02}", secs);
                 color.0 = get_timer_color(remaining);
             }
             GamePhase::Locked | GamePhase::Results => {
-                text.0 = "LOCKED".to_string();
-                color.0 = Color::srgb(1.0, 0.3, 0.2);
+                text.0 = "--".to_string();
+                color.0 = color_primary();
             }
             _ => {
                 text.0 = "--".to_string();
-                color.0 = Color::WHITE;
+                color.0 = color_white();
             }
         }
     }
@@ -909,8 +1223,7 @@ fn update_timer_animation(
         anim.pulse_timer.tick(time.delta());
         
         // Calculate pulse scale
-        let base_size = 24.0;
-        let pulse_scale = get_timer_pulse_scale(remaining, time.elapsed_secs());
+        let base_size = 28.0;
         
         // Apply bigger pulse when crossing second boundaries
         let boundary_pulse = if !anim.pulse_timer.is_finished() {
@@ -922,7 +1235,7 @@ fn update_timer_animation(
             0.0
         };
         
-        font.font_size = base_size * (pulse_scale + boundary_pulse);
+        font.font_size = base_size * (1.0 + boundary_pulse);
     }
 }
 
@@ -932,7 +1245,33 @@ fn update_round_display(
     mut text: Query<&mut Text, With<RoundText>>,
 ) {
     if let Ok(mut text) = text.single_mut() {
-        text.0 = format!("Round {}/{}", round.0, config.num_rounds);
+        text.0 = format!("{:02}/{:02}", round.0, config.num_rounds);
+    }
+}
+
+fn update_phase_display(
+    phase: Res<State<GamePhase>>,
+    mut query: Query<(&mut Text, &mut TextColor), With<PhaseText>>,
+) {
+    if let Ok((mut text, mut color)) = query.single_mut() {
+        match phase.get() {
+            GamePhase::Movement => {
+                text.0 = "MOVE".to_string();
+                color.0 = color_primary();
+            }
+            GamePhase::Locked => {
+                text.0 = "LOCKED".to_string();
+                color.0 = color_highlight();
+            }
+            GamePhase::Results => {
+                text.0 = "RESULTS".to_string();
+                color.0 = color_white();
+            }
+            _ => {
+                text.0 = "--".to_string();
+                color.0 = color_white();
+            }
+        }
     }
 }
 
@@ -961,10 +1300,9 @@ fn update_square_sizes(
     for (square_node, mut node) in square_nodes.iter_mut() {
         let chips = square_chips[square_node.0 as usize] as f32;
         let proportion = chips / total_chips as f32;
-        let size = config::SQUARE_MIN_SIZE + (proportion * config::SQUARE_SIZE_BONUS * 2.0);
+        let min_height = config::SQUARE_MIN_SIZE + (proportion * config::SQUARE_SIZE_BONUS * 2.0);
 
-        node.width = Val::Px(size);
-        node.height = Val::Px(size);
+        node.min_height = Val::Px(min_height);
     }
 }
 
@@ -972,11 +1310,16 @@ fn update_square_displays(
     squares: Query<(&Square, &TotalChips)>,
     human: Query<(&ChipStack, &CurrentSquare), With<IsHuman>>,
     mut totals: Query<(&SquareTotalText, &mut Text, &mut AnimatedValue), Without<SquarePercentText>>,
-    mut percents: Query<(&SquarePercentText, &mut Text), Without<SquareTotalText>>,
+    mut percents: Query<(&SquarePercentText, &mut Text, &mut TextColor), (Without<SquareTotalText>, Without<SquareIdText>)>,
     mut markers: Query<
         (&PlayerMarker, &mut BackgroundColor, &mut BorderColor, &mut PlayerMarkerAnimation),
-        (Without<SquareTotalText>, Without<SquarePercentText>),
+        (Without<SquareTotalText>, Without<SquarePercentText>, Without<SquareNode>, Without<SquareAccentBar>),
     >,
+    mut square_nodes: Query<(&SquareNode, &mut BackgroundColor), (Without<PlayerMarker>, Without<SquareAccentBar>)>,
+    mut accent_bars: Query<(&SquareAccentBar, &mut BackgroundColor), (Without<SquareNode>, Without<PlayerMarker>)>,
+    mut id_texts: Query<(&SquareIdText, &mut TextColor), (Without<SquarePercentText>, Without<SquareTotalText>)>,
+    mut total_colors: Query<(&SquareTotalText, &mut TextColor), (Without<SquarePercentText>, Without<SquareIdText>)>,
+    danger: Res<DangerState>,
 ) {
     let (human_chips, human_square) = match human.single() {
         Ok(h) => h,
@@ -984,6 +1327,48 @@ fn update_square_displays(
     };
 
     for (square, total) in squares.iter() {
+        let is_active = human_square.0 == square.0;
+        let is_losing = danger.losing_square == Some(square.0);
+
+        // Update square background and accent bar based on state
+        for (node, mut bg) in square_nodes.iter_mut() {
+            if node.0 == square.0 {
+                if is_losing {
+                    bg.0 = color_black();
+                } else if is_active {
+                    bg.0 = color_highlight();
+                } else {
+                    bg.0 = color_white();
+                }
+            }
+        }
+
+        // Update accent bar color
+        for (bar, mut bg) in accent_bars.iter_mut() {
+            if bar.0 == square.0 {
+                if is_losing {
+                    bg.0 = color_primary();
+                } else if is_active {
+                    bg.0 = color_black();
+                } else {
+                    bg.0 = color_light_gray();
+                }
+            }
+        }
+
+        // Update ID text color
+        for (id_text, mut color) in id_texts.iter_mut() {
+            if id_text.0 == square.0 {
+                if is_losing {
+                    color.0 = color_primary();
+                } else if is_active {
+                    color.0 = color_black();
+                } else {
+                    color.0 = Color::srgb(0.8, 0.8, 0.8);
+                }
+            }
+        }
+
         // Update total chips with animated value
         for (text_square, mut text, mut anim) in totals.iter_mut() {
             if text_square.0 == square.0 {
@@ -992,13 +1377,31 @@ fn update_square_displays(
             }
         }
 
-        for (text_square, mut text) in percents.iter_mut() {
+        // Update total text color
+        for (text_square, mut color) in total_colors.iter_mut() {
             if text_square.0 == square.0 {
-                if human_square.0 == square.0 && total.0 > 0 {
+                if is_losing {
+                    color.0 = color_white();
+                } else {
+                    color.0 = color_black();
+                }
+            }
+        }
+
+        // Update percentage text
+        for (text_square, mut text, mut color) in percents.iter_mut() {
+            if text_square.0 == square.0 {
+                if is_active && total.0 > 0 {
                     let percent = (human_chips.0 as f32 / total.0 as f32 * 100.0) as u32;
                     text.0 = format!("{}%", percent);
+                    color.0 = color_black();
                 } else {
-                    text.0 = "".to_string();
+                    text.0 = "0%".to_string();
+                    if is_losing {
+                        color.0 = color_primary();
+                    } else {
+                        color.0 = color_gray();
+                    }
                 }
             }
         }
@@ -1013,16 +1416,17 @@ fn update_square_displays(
                         marker_anim.target_square = square.0;
                         marker_anim.progress = 0.0;
                     }
-                    // Animate appearance
+                    // Animate appearance - use black marker on yellow/white background
                     let alpha = marker_anim.progress.min(1.0);
-                    bg_color.0 = Color::srgba(1.0, 1.0, 1.0, alpha);
-                    *border_color = BorderColor::all(Color::srgba(1.0, 1.0, 1.0, alpha));
+                    let marker_color = if is_losing { color_primary() } else { color_black() };
+                    bg_color.0 = marker_color.with_alpha(alpha);
+                    *border_color = BorderColor::all(marker_color.with_alpha(alpha));
                 } else {
                     // Fade out if player left this square
                     let alpha = (1.0 - marker_anim.progress).max(0.0);
                     if marker_anim.current_square == square.0 && marker_anim.target_square != square.0 {
-                        bg_color.0 = Color::srgba(1.0, 1.0, 1.0, alpha * 0.3);
-                        *border_color = BorderColor::all(Color::srgba(1.0, 1.0, 1.0, alpha * 0.3));
+                        bg_color.0 = color_black().with_alpha(alpha * 0.3);
+                        *border_color = BorderColor::all(color_black().with_alpha(alpha * 0.3));
                     } else {
                         bg_color.0 = Color::NONE;
                         *border_color = BorderColor::all(Color::NONE);
@@ -1061,11 +1465,10 @@ fn update_danger_indicator(
     danger.losing_square = losing;
 }
 
-/// Apply visual effects to squares based on danger state
+/// Apply visual effects to squares based on danger state (for pulse effect)
 fn update_square_danger_visuals(
     danger: Res<DangerState>,
     phase: Res<State<GamePhase>>,
-    mut squares: Query<(&SquareNode, &mut BorderColor, &mut BackgroundColor), Without<FlashEffect>>,
     flash_squares: Query<(&SquareNode, &FlashEffect)>,
 ) {
     // Don't update during results phase (let flash effects control colors)
@@ -1074,31 +1477,11 @@ fn update_square_danger_visuals(
     }
     
     // Check which squares have flash effects
-    let flashing: Vec<u8> = flash_squares.iter().map(|(s, _)| s.0).collect();
+    let _flashing: Vec<u8> = flash_squares.iter().map(|(s, _)| s.0).collect();
     
-    for (square_node, mut border_color, mut bg_color) in squares.iter_mut() {
-        // Skip squares that are currently flashing
-        if flashing.contains(&square_node.0) {
-            continue;
-        }
-        
-        let base_border = get_square_color(square_node.0);
-        let base_bg = get_square_bg_color(square_node.0);
-        
-        if danger.losing_square == Some(square_node.0) {
-            // Pulse the danger square with a red tint
-            let pulse = (danger.pulse_timer * 4.0).sin() * 0.5 + 0.5;
-            let danger_color = Color::srgb(0.8, 0.2, 0.2);
-            
-            *border_color = BorderColor::all(lerp_color(base_border, danger_color, pulse * 0.6));
-            bg_color.0 = lerp_color(base_bg, Color::srgb(0.2, 0.05, 0.05), pulse * 0.3);
-        } else {
-            // Safe squares get a subtle green tint
-            let safe_tint = Color::srgb(0.2, 0.5, 0.2);
-            *border_color = BorderColor::all(lerp_color(base_border, safe_tint, 0.2));
-            bg_color.0 = base_bg;
-        }
-    }
+    // The main visual updates are now handled in update_square_displays
+    // This function can be used for additional pulse/animation effects if needed
+    let _ = danger;
 }
 
 /// Animate player marker movement
@@ -1150,7 +1533,7 @@ fn handle_keyboard_input(
 fn update_key_highlights(
     time: Res<Time>,
     mut last_key: ResMut<LastKeyPress>,
-    mut squares: Query<(&KeyHighlight, &mut Node)>,
+    mut _squares: Query<(&KeyHighlight, &mut Node)>,
 ) {
     // Decay the timer
     if last_key.timer > 0.0 {
@@ -1160,18 +1543,8 @@ fn update_key_highlights(
         }
     }
     
-    // Apply scale effect to highlighted square
-    for (highlight, mut node) in squares.iter_mut() {
-        let base_size = config::SQUARE_MIN_SIZE + config::SQUARE_SIZE_BONUS * 0.5;
-        
-        if last_key.square == Some(highlight.0) && last_key.timer > 0.0 {
-            // Pulse effect when key is pressed
-            let pulse = (last_key.timer / 0.3) * 0.05;
-            let scale = 1.0 + pulse;
-            node.width = Val::Px(base_size * scale);
-            node.height = Val::Px(base_size * scale);
-        }
-    }
+    // Key highlights are now handled through square state colors
+    // The brutalist design uses color changes rather than size changes
 }
 
 /// Spawn the lock-in flash overlay
@@ -1232,19 +1605,18 @@ fn trigger_results_effects(
     for (entity, square_node) in square_nodes.iter() {
         if Some(square_node.0) == losing_square_id {
             // Losing square: red flash + shake
-            let base_bg = get_square_bg_color(square_node.0);
             commands.entity(entity).insert((
                 FlashEffect::new(
-                    Color::srgb(0.8, 0.1, 0.1),
-                    base_bg,
+                    color_primary(),
+                    color_black(),
                     0.5,
                 ),
                 ShakeEffect::new(8.0, 0.4, Vec2::ZERO),
             ));
         } else {
-            // Winning squares: green glow
+            // Winning squares: highlight glow
             commands.entity(entity).insert(
-                GlowEffect::new(Color::srgb(0.2, 0.8, 0.2), 0.5, 0.6),
+                GlowEffect::new(color_highlight(), 0.5, 0.6),
             );
         }
     }
@@ -1255,18 +1627,16 @@ fn apply_square_effects(
     mut squares: Query<(
         &SquareNode,
         &mut BackgroundColor,
-        &mut BorderColor,
         &mut Node,
         Option<&FlashEffect>,
         Option<&ShakeEffect>,
         Option<&GlowEffect>,
     )>,
 ) {
-    for (square_node, mut bg_color, mut border_color, mut node, flash, shake, glow) in squares.iter_mut() {
+    for (_square_node, mut bg_color, mut node, flash, shake, glow) in squares.iter_mut() {
         // Apply flash effect
         if let Some(flash) = flash {
             bg_color.0 = flash.current_color();
-            *border_color = BorderColor::all(flash.current_color());
         }
         
         // Apply shake effect (using margin for offset since we can't use transform easily in UI)
@@ -1282,16 +1652,15 @@ fn apply_square_effects(
             node.margin = UiRect::default();
         }
         
-        // Apply glow effect (brighten border)
+        // Apply glow effect (brighten background)
         if let Some(glow) = glow {
-            let base_color = get_square_color(square_node.0);
             let intensity = glow.current_intensity();
             let glow_color = lerp_color(
-                base_color,
-                Color::srgb(0.4, 1.0, 0.4),
+                color_white(),
+                color_highlight(),
                 intensity,
             );
-            *border_color = BorderColor::all(glow_color);
+            bg_color.0 = glow_color;
         }
     }
 }
